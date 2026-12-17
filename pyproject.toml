@@ -1,0 +1,72 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "merkletape"
+version = "0.1.0.dev0"
+description = "Verifiable deterministic replay, forking and fault injection for tool-using LLM agents"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Sushovan Mandal" }]
+keywords = ["llm", "agents", "deterministic-replay", "merkle", "fault-injection", "reproducibility"]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Debuggers",
+  "Topic :: Software Development :: Testing",
+  "Typing :: Typed",
+]
+# The trusted core depends on the Python standard library only.
+dependencies = []
+
+[project.optional-dependencies]
+signing = ["cryptography>=42"]
+# Alias used in docs/architecture.md.
+sign = ["cryptography>=42"]
+dev = [
+  "pytest>=8",
+  "ruff>=0.6",
+  "mypy>=1.10",
+  "hypothesis>=6.100",
+  "rfc8785>=0.1.4",
+]
+
+[project.scripts]
+merkletape = "merkletape.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/sushovan-gh/merkletape"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/merkletape"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+warn_redundant_casts = true
+warn_unused_ignores = true
