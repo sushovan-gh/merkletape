@@ -1,0 +1,162 @@
+{
+  "description": "Golden Merkletape hash vectors (merkletape/0.1). Do not edit by hand.",
+  "events": [
+    {
+      "canonical_header": "{\"actor\":{\"call_id\":null,\"component\":\"runtime\",\"name\":\"run\"},\"causal_refs\":[],\"event_id\":\"r_0123456789abcdef/0\",\"event_type\":\"RUN_START\",\"fork_origin\":null,\"run_id\":\"r_0123456789abcdef\",\"schema_version\":\"merkletape/0.1\",\"seq\":0,\"side_effect_class\":null}",
+      "envelope": {
+        "actor": {
+          "call_id": null,
+          "component": "runtime",
+          "name": "run"
+        },
+        "causal_refs": [],
+        "event_hash": "sha256:dca47448a5bd63302619fb0c9132ddc84821f83f2e4d1859b7f3f3171f90906d",
+        "event_id": "r_0123456789abcdef/0",
+        "event_type": "RUN_START",
+        "fork_origin": null,
+        "obs": {
+          "duration_ns": 0,
+          "monotonic_ns": 1000,
+          "obs_hash": "sha256:3c757763ee450ba21463d598bd4d73958554f568218d79f0a1e06caa1dbc6fb3",
+          "wall_clock_ns": {
+            "$int": "1797537362000000000"
+          }
+        },
+        "parent_event_hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+        "payload": {
+          "adapter": "core",
+          "agent": {
+            "entrypoint": "vec:agent",
+            "name": "vec"
+          },
+          "config_digest": "sha256:00b18fdbb497e5fe97bf9d83e2ac225c63742ae4624239a205db994e95bfcf08",
+          "mode": "RECORD",
+          "task_input": "hi"
+        },
+        "payload_digest": "sha256:1b4cb4a64b8d63563d9aa3d9d7dc3345bac32b7af39935f09184c0767f1534ff",
+        "run_id": "r_0123456789abcdef",
+        "schema_version": "merkletape/0.1",
+        "seq": 0,
+        "side_effect_class": null
+      }
+    },
+    {
+      "canonical_header": "{\"actor\":{\"call_id\":\"c_0001\",\"component\":\"tool\",\"name\":\"issue_refund\"},\"causal_refs\":[],\"event_id\":\"r_0123456789abcdef/1\",\"event_type\":\"TOOL_CALL\",\"fork_origin\":null,\"run_id\":\"r_0123456789abcdef\",\"schema_version\":\"merkletape/0.1\",\"seq\":1,\"side_effect_class\":\"IRREVERSIBLE\"}",
+      "envelope": {
+        "actor": {
+          "call_id": "c_0001",
+          "component": "tool",
+          "name": "issue_refund"
+        },
+        "causal_refs": [],
+        "event_hash": "sha256:d960698e950bdd6f7d61cbe7259eecb30e2a9ac882d6bb099a28c9543bfe8dae",
+        "event_id": "r_0123456789abcdef/1",
+        "event_type": "TOOL_CALL",
+        "fork_origin": null,
+        "obs": {
+          "duration_ns": 250,
+          "monotonic_ns": 501000,
+          "obs_hash": "sha256:7fb13cb5fe388281f66cb8d9f35cdbb5794b047ef3f46f970abaeec5908f9efd",
+          "wall_clock_ns": {
+            "$int": "1797537362000500000"
+          }
+        },
+        "parent_event_hash": "sha256:dca47448a5bd63302619fb0c9132ddc84821f83f2e4d1859b7f3f3171f90906d",
+        "payload": {
+          "args": {
+            "amount_cents": 500,
+            "customer_id": "C-9"
+          },
+          "tool": "issue_refund",
+          "tool_schema_digest": "sha256:ab2b4952344fe4df51237693a9a8d9f5f91a5ad0f118cc20edd9e4f0af3fd51b"
+        },
+        "payload_digest": "sha256:6b2bc959be6a3fab5ed3e5c2e4c8c002cb3959494b3073bd897a8c50dfd0027f",
+        "run_id": "r_0123456789abcdef",
+        "schema_version": "merkletape/0.1",
+        "seq": 1,
+        "side_effect_class": "IRREVERSIBLE"
+      }
+    }
+  ],
+  "manifest_signed": {
+    "ancestors": [],
+    "canonicalization": "MT-JCS/RFC8785",
+    "effect_policy_digest": "sha256:40f3ff5769e259321963f4bb3bf5a6945aef5bd12bc7e0a62d8e6bced6a52c27",
+    "environment_fingerprint": {
+      "adapter": "core",
+      "adapter_version": "0.1.0.dev0",
+      "agent_code_digest": null,
+      "merkletape": "0.1.0.dev0",
+      "packages": {},
+      "platform": "linux-x86_64",
+      "python": "3.12.4",
+      "tool_schemas_digest": null
+    },
+    "event_count": 2,
+    "first_event_hash": "sha256:dca47448a5bd63302619fb0c9132ddc84821f83f2e4d1859b7f3f3171f90906d",
+    "fork_origin": null,
+    "hash_alg": "sha256",
+    "head_seq": 1,
+    "key_id": "ed25519:21fe31dfa154a261",
+    "normalizers": {},
+    "obs_root_hash": "sha256:7fb13cb5fe388281f66cb8d9f35cdbb5794b047ef3f46f970abaeec5908f9efd",
+    "public_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    "root_hash": "sha256:d960698e950bdd6f7d61cbe7259eecb30e2a9ac882d6bb099a28c9543bfe8dae",
+    "run_id": "r_0123456789abcdef",
+    "schema_version": "merkletape/0.1",
+    "signature": "VQTOa3_MJpyQwd3UiaOvhMiGlQ5nmCB9CKgAKtm6rVvt1DjG04tsufsi7rW0AdV4cAPVTDoT4kppNt-EfILXBg"
+  },
+  "manifest_unsigned": {
+    "ancestors": [],
+    "canonicalization": "MT-JCS/RFC8785",
+    "effect_policy_digest": "sha256:40f3ff5769e259321963f4bb3bf5a6945aef5bd12bc7e0a62d8e6bced6a52c27",
+    "environment_fingerprint": {
+      "adapter": "core",
+      "adapter_version": "0.1.0.dev0",
+      "agent_code_digest": null,
+      "merkletape": "0.1.0.dev0",
+      "packages": {},
+      "platform": "linux-x86_64",
+      "python": "3.12.4",
+      "tool_schemas_digest": null
+    },
+    "event_count": 2,
+    "first_event_hash": "sha256:dca47448a5bd63302619fb0c9132ddc84821f83f2e4d1859b7f3f3171f90906d",
+    "fork_origin": null,
+    "hash_alg": "sha256",
+    "head_seq": 1,
+    "key_id": null,
+    "normalizers": {},
+    "obs_root_hash": "sha256:7fb13cb5fe388281f66cb8d9f35cdbb5794b047ef3f46f970abaeec5908f9efd",
+    "public_key": null,
+    "root_hash": "sha256:d960698e950bdd6f7d61cbe7259eecb30e2a9ac882d6bb099a28c9543bfe8dae",
+    "run_id": "r_0123456789abcdef",
+    "schema_version": "merkletape/0.1",
+    "signature": null
+  },
+  "payload_digests": [
+    {
+      "digest": "sha256:00b18fdbb497e5fe97bf9d83e2ac225c63742ae4624239a205db994e95bfcf08",
+      "payload": {}
+    },
+    {
+      "digest": "sha256:811e77cec141e8abae7945eff10f31a58b41db5c5be845b3ec1669ce07beee78",
+      "payload": {
+        "a": [
+          1,
+          "x",
+          null
+        ],
+        "b": 2
+      }
+    },
+    {
+      "digest": "sha256:736e0a0cf4932fc19f3e23a7348bfef864bd5623a06bce33c6184a21179ac66c",
+      "payload": {
+        "p": 0.5,
+        "text": "café 😀"
+      }
+    }
+  ],
+  "signing_seed_hex": "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+}

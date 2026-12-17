@@ -1,0 +1,46 @@
+{
+  "description": "MT-JCS (RFC 8785) vectors. 'input' is JSON text parsed with Python's json module; 'canonical' is the exact expected output.",
+  "cases": [
+    {
+      "name": "rfc8785-section-3.2.2-example",
+      "input": "{\"numbers\": [333333333.33333329, 1E30, 4.50, 2e-3, 0.000000000000000000000000001], \"string\": \"\\u20ac$\\u000F\\u000aA'\\u0042\\u0022\\u005c\\\\\\\"\\/\", \"literals\": [null, true, false]}",
+      "canonical": "{\"literals\":[null,true,false],\"numbers\":[333333333.3333333,1e+30,4.5,0.002,1e-27],\"string\":\"€$\\u000f\\nA'B\\\"\\\\\\\\\\\"/\"}"
+    },
+    {
+      "name": "rfc8785-section-3.2.3-utf16-key-sorting",
+      "input": "{\"\\u20ac\": \"Euro Sign\", \"\\r\": \"Carriage Return\", \"\\ufb33\": \"Hebrew Letter Dalet With Dagesh\", \"1\": \"One\", \"\\ud83d\\ude00\": \"Emoji: Grinning Face\", \"\\u0080\": \"Control\", \"\\u00f6\": \"Latin Small Letter O With Diaeresis\"}",
+      "canonical": "{\"\\r\":\"Carriage Return\",\"1\":\"One\",\"\u0080\":\"Control\",\"\u00f6\":\"Latin Small Letter O With Diaeresis\",\"\u20ac\":\"Euro Sign\",\"\ud83d\ude00\":\"Emoji: Grinning Face\",\"\ufb33\":\"Hebrew Letter Dalet With Dagesh\"}"
+    },
+    {
+      "name": "nested-and-empty",
+      "input": "{\"b\": [], \"a\": {}, \"c\": [{\"z\": 1, \"y\": [true, null]}]}",
+      "canonical": "{\"a\":{},\"b\":[],\"c\":[{\"y\":[true,null],\"z\":1}]}"
+    },
+    {
+      "name": "control-characters-and-del",
+      "input": "\"\\u0000\\u001f\\u007f\\b\\f\\n\\r\\t\"",
+      "canonical": "\"\\u0000\\u001f\u007f\\b\\f\\n\\r\\t\""
+    }
+  ],
+  "numbers": [
+    ["1.0", "1"],
+    ["-1.5", "-1.5"],
+    ["0.1", "0.1"],
+    ["0.30000000000000004", "0.30000000000000004"],
+    ["1e20", "100000000000000000000"],
+    ["1e21", "1e+21"],
+    ["1.2345678901234568e20", "123456789012345680000"],
+    ["1152921504606846976.0", "1152921504606847000"],
+    ["0.000001", "0.000001"],
+    ["1e-7", "1e-7"],
+    ["1.5e-7", "1.5e-7"],
+    ["5e-324", "5e-324"],
+    ["-5e-324", "-5e-324"],
+    ["1.7976931348623157e308", "1.7976931348623157e+308"],
+    ["333333333.33333329", "333333333.3333333"],
+    ["1e30", "1e+30"],
+    ["2e-3", "0.002"],
+    ["4.50", "4.5"],
+    ["123e-20", "1.23e-18"]
+  ]
+}

@@ -1,5 +1,5 @@
 """Merkletape: verifiable deterministic replay for tool-using LLM agents."""
 
-__version__ = "0.1.0.dev0"
+from merkletape._version import __version__
 
 __all__ = ["__version__"]
