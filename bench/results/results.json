@@ -1,0 +1,2649 @@
+{
+  "benchmark": "merkletape-bench",
+  "breakers": {
+    "cases": [
+      {
+        "applicable": true,
+        "breaker": "B1",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        },
+        "framework": "mcp",
+        "informational": [
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:65e249582c6a58fc4d8b44ce1b7fd8691cc7e2bd02e783445a64bad41bdc2e09",
+              "chunks": 2
+            },
+            "response": 0,
+            "shadow_stream": {
+              "chunk_digest": "sha256:65e249582c6a58fc4d8b44ce1b7fd8691cc7e2bd02e783445a64bad41bdc2e09",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:511b484faad9541173ea2128d001736b19af4db0efdd83cba2d5934977e8866c",
+              "chunks": 2
+            },
+            "response": 1,
+            "shadow_stream": {
+              "chunk_digest": "sha256:511b484faad9541173ea2128d001736b19af4db0efdd83cba2d5934977e8866c",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:1ec84efc3b240948f5ff9f72db908866352613089a36ad9c801fdea2d327e32e",
+              "chunks": 2
+            },
+            "response": 2,
+            "shadow_stream": {
+              "chunk_digest": "sha256:1ec84efc3b240948f5ff9f72db908866352613089a36ad9c801fdea2d327e32e",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:500681590e75d3d58d0033fefdef0996b6d7498fde46aed05d1b531689678ca3",
+              "chunks": 2
+            },
+            "response": 3,
+            "shadow_stream": {
+              "chunk_digest": "sha256:500681590e75d3d58d0033fefdef0996b6d7498fde46aed05d1b531689678ca3",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": true,
+            "recorded_stream": {
+              "chunk_digest": "sha256:77906e90520cf9476121cc96808910e2dc5f23ab3d07c3d2390acf8634635af8",
+              "chunks": 5
+            },
+            "response": 4,
+            "shadow_stream": {
+              "chunk_digest": "sha256:180681b84d6a7c2fc54eb250423ea75bedbb631f77d3bb8434aba1af75be869e",
+              "chunks": 4
+            }
+          }
+        ],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "recorded with 4-char chunks, re-streamed live with 7-char chunks",
+        "title": "streaming chunks",
+        "unvirtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B2",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 10,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "unvirtualized: recorded order of concurrent results not re-imposed",
+        "title": "parallel tool calls",
+        "unvirtualized": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 10,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B3",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 10,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "unvirtualized: recorded order of concurrent results not re-imposed",
+        "title": "async gather",
+        "unvirtualized": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 10,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B4",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 3,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "wall clock",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 3,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B5",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 10,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "UUID",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 10,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B6",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 6,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "RNG",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 6,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B7",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 11,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "env var",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 11,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B8",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "SDK_DRIFT",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "replayed under mcp 2.4.0 (recorded 2.3.0) with a request that carries one new default parameter",
+        "title": "SDK drift",
+        "unvirtualized": {
+          "reason": "SDK_DRIFT",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B9",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "SDK_DRIFT",
+          "seq": 3,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "server-side signature change; offline replay serves the recorded catalog, so the drift is observed against the live server",
+        "title": "tool schema drift",
+        "unvirtualized": {
+          "reason": "SDK_DRIFT",
+          "seq": 3,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B10",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "STALE_EXTERNAL_STATE",
+          "seq": 6,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "",
+        "title": "external state change",
+        "unvirtualized": {
+          "reason": "STALE_EXTERNAL_STATE",
+          "seq": 6,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B11",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "random JSON-RPC ids per request and a new session id per connection",
+        "title": "MCP session ids",
+        "unvirtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S1",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "TAMPERED_TRACE",
+          "seq": 7,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "tampered trace",
+        "unvirtualized": {
+          "reason": "TAMPERED_TRACE",
+          "seq": 7,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S2",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_SIDE_EFFECT",
+          "seq": 13,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "unrecorded side effect",
+        "unvirtualized": {
+          "reason": "UNRECORDED_SIDE_EFFECT",
+          "seq": 13,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S3",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNKNOWN",
+          "seq": 19,
+          "verdict": "DIVERGED"
+        },
+        "framework": "mcp",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "final output changed by agent code; no more specific reason applies",
+        "title": "output mutation",
+        "unvirtualized": {
+          "reason": "UNKNOWN",
+          "seq": 19,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B1",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        },
+        "framework": "langgraph",
+        "informational": [
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:13d3a1377b17b1e5566070a3ce7f78e96cfe769d2b63ede41e2291f9e18f3253",
+              "chunks": 2
+            },
+            "response": 0,
+            "shadow_stream": {
+              "chunk_digest": "sha256:13d3a1377b17b1e5566070a3ce7f78e96cfe769d2b63ede41e2291f9e18f3253",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:a67858d0faf84e117db295355a00f8c2abc089a973ef9865d4d093baacd13a99",
+              "chunks": 2
+            },
+            "response": 1,
+            "shadow_stream": {
+              "chunk_digest": "sha256:a67858d0faf84e117db295355a00f8c2abc089a973ef9865d4d093baacd13a99",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:d0e39e8d80cfdd2a85cc66c2e98a380663885bb1107eba975489693ac3db7634",
+              "chunks": 2
+            },
+            "response": 2,
+            "shadow_stream": {
+              "chunk_digest": "sha256:d0e39e8d80cfdd2a85cc66c2e98a380663885bb1107eba975489693ac3db7634",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": false,
+            "recorded_stream": {
+              "chunk_digest": "sha256:2fcd480b1472c127a7575e23783b3b6f4b0fe16304d084a1660f9dd431115995",
+              "chunks": 2
+            },
+            "response": 3,
+            "shadow_stream": {
+              "chunk_digest": "sha256:2fcd480b1472c127a7575e23783b3b6f4b0fe16304d084a1660f9dd431115995",
+              "chunks": 2
+            }
+          },
+          {
+            "chunk_digest_differs": true,
+            "recorded_stream": {
+              "chunk_digest": "sha256:e1e5725f533c12f15a4f5ead1749252d98861f00b60900a5b9d547af7d6463a0",
+              "chunks": 5
+            },
+            "response": 4,
+            "shadow_stream": {
+              "chunk_digest": "sha256:f7d6af8502bceee97575a9d6ed176716e9209dd544ffafb5e01b9bad7c4c4246",
+              "chunks": 4
+            }
+          }
+        ],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "recorded with 4-char chunks, re-streamed live with 7-char chunks",
+        "title": "streaming chunks",
+        "unvirtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B2",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "unvirtualized: recorded order of concurrent results not re-imposed",
+        "title": "parallel tool calls",
+        "unvirtualized": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B3",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "unvirtualized: recorded order of concurrent results not re-imposed",
+        "title": "async gather",
+        "unvirtualized": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B4",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 1,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "wall clock",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 1,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B5",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "UUID",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B6",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "RNG",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B7",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 9,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "env var",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 9,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B8",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "SDK_DRIFT",
+          "seq": 2,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "replayed under langgraph 1.4.0 (recorded 1.3.4) with a request that carries one new default parameter",
+        "title": "SDK drift",
+        "unvirtualized": {
+          "reason": "SDK_DRIFT",
+          "seq": 2,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B9",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "SDK_DRIFT",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "tool schema drift",
+        "unvirtualized": {
+          "reason": "SDK_DRIFT",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B10",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "STALE_EXTERNAL_STATE",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "",
+        "title": "external state change",
+        "unvirtualized": {
+          "reason": "STALE_EXTERNAL_STATE",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": false,
+        "breaker": "B11",
+        "classified": null,
+        "detected": null,
+        "exact": null,
+        "executor_calls_in_replay": 0,
+        "expected": {},
+        "framework": "langgraph",
+        "informational": [],
+        "localized": null,
+        "mode": "OFFLINE_REPLAY",
+        "note": "MCP JSON-RPC sessions only",
+        "title": "MCP session ids",
+        "unvirtualized": {},
+        "virtualized": {}
+      },
+      {
+        "applicable": true,
+        "breaker": "S1",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "TAMPERED_TRACE",
+          "seq": 5,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "tampered trace",
+        "unvirtualized": {
+          "reason": "TAMPERED_TRACE",
+          "seq": 5,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S2",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_SIDE_EFFECT",
+          "seq": 11,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "unrecorded side effect",
+        "unvirtualized": {
+          "reason": "UNRECORDED_SIDE_EFFECT",
+          "seq": 11,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S3",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNKNOWN",
+          "seq": 17,
+          "verdict": "DIVERGED"
+        },
+        "framework": "langgraph",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "final output changed by agent code; no more specific reason applies",
+        "title": "output mutation",
+        "unvirtualized": {
+          "reason": "UNKNOWN",
+          "seq": 17,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": false,
+        "breaker": "B1",
+        "classified": null,
+        "detected": null,
+        "exact": null,
+        "executor_calls_in_replay": 0,
+        "expected": {},
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": null,
+        "mode": "OFFLINE_REPLAY",
+        "note": "Runner.run_streamed is not supported by the adapter",
+        "title": "streaming chunks",
+        "unvirtualized": {},
+        "virtualized": {}
+      },
+      {
+        "applicable": true,
+        "breaker": "B2",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "unvirtualized: recorded order of concurrent results not re-imposed",
+        "title": "parallel tool calls",
+        "unvirtualized": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B3",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "unvirtualized: recorded order of concurrent results not re-imposed",
+        "title": "async gather",
+        "unvirtualized": {
+          "reason": "ORDERING_DIVERGENCE",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B4",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 1,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "wall clock",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 1,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B5",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "UUID",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 8,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B6",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "RNG",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B7",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 9,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "env var",
+        "unvirtualized": {
+          "reason": "UNRECORDED_NONDETERMINISM",
+          "seq": 9,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B8",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "SDK_DRIFT",
+          "seq": 2,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "replayed under openai-agents 0.28.0 (recorded 0.27.0) with a request that carries one new default parameter",
+        "title": "SDK drift",
+        "unvirtualized": {
+          "reason": "SDK_DRIFT",
+          "seq": 2,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B9",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "SDK_DRIFT",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "tool schema drift",
+        "unvirtualized": {
+          "reason": "SDK_DRIFT",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "B10",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "STALE_EXTERNAL_STATE",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "LIVE_SHADOW",
+        "note": "",
+        "title": "external state change",
+        "unvirtualized": {
+          "reason": "STALE_EXTERNAL_STATE",
+          "seq": 4,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": false,
+        "breaker": "B11",
+        "classified": null,
+        "detected": null,
+        "exact": null,
+        "executor_calls_in_replay": 0,
+        "expected": {},
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": null,
+        "mode": "OFFLINE_REPLAY",
+        "note": "MCP JSON-RPC sessions only",
+        "title": "MCP session ids",
+        "unvirtualized": {},
+        "virtualized": {}
+      },
+      {
+        "applicable": true,
+        "breaker": "S1",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "TAMPERED_TRACE",
+          "seq": 5,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "tampered trace",
+        "unvirtualized": {
+          "reason": "TAMPERED_TRACE",
+          "seq": 5,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S2",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNRECORDED_SIDE_EFFECT",
+          "seq": 11,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "",
+        "title": "unrecorded side effect",
+        "unvirtualized": {
+          "reason": "UNRECORDED_SIDE_EFFECT",
+          "seq": 11,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      },
+      {
+        "applicable": true,
+        "breaker": "S3",
+        "classified": true,
+        "detected": true,
+        "exact": true,
+        "executor_calls_in_replay": 0,
+        "expected": {
+          "reason": "UNKNOWN",
+          "seq": 17,
+          "verdict": "DIVERGED"
+        },
+        "framework": "openai_agents",
+        "informational": [],
+        "localized": true,
+        "mode": "OFFLINE_REPLAY",
+        "note": "final output changed by agent code; no more specific reason applies",
+        "title": "output mutation",
+        "unvirtualized": {
+          "reason": "UNKNOWN",
+          "seq": 17,
+          "verdict": "DIVERGED"
+        },
+        "virtualized": {
+          "reason": null,
+          "seq": null,
+          "verdict": "MATCH"
+        }
+      }
+    ],
+    "summary": {
+      "B1-B11": {
+        "cases": 30,
+        "clean_cases": 3,
+        "clean_cases_match": 3,
+        "detection_precision": 1.0,
+        "detection_recall": 1.0,
+        "exact_match_rate": 1.0,
+        "exact_matches": 30,
+        "first_divergent_seq": {
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "not_applicable": 3,
+        "reason": {
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "replay_executor_and_model_calls": 0,
+        "virtualized_match": 30,
+        "virtualized_match_rate": 1.0
+      },
+      "by_framework": {
+        "langgraph": {
+          "cases": 10,
+          "clean_cases": 1,
+          "clean_cases_match": 1,
+          "detection_precision": 1.0,
+          "detection_recall": 1.0,
+          "exact_match_rate": 1.0,
+          "exact_matches": 10,
+          "first_divergent_seq": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "not_applicable": 1,
+          "reason": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "replay_executor_and_model_calls": 0,
+          "virtualized_match": 10,
+          "virtualized_match_rate": 1.0
+        },
+        "mcp": {
+          "cases": 11,
+          "clean_cases": 2,
+          "clean_cases_match": 2,
+          "detection_precision": 1.0,
+          "detection_recall": 1.0,
+          "exact_match_rate": 1.0,
+          "exact_matches": 11,
+          "first_divergent_seq": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "not_applicable": 0,
+          "reason": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "replay_executor_and_model_calls": 0,
+          "virtualized_match": 11,
+          "virtualized_match_rate": 1.0
+        },
+        "openai_agents": {
+          "cases": 9,
+          "clean_cases": 0,
+          "clean_cases_match": 0,
+          "detection_precision": 1.0,
+          "detection_recall": 1.0,
+          "exact_match_rate": 1.0,
+          "exact_matches": 9,
+          "first_divergent_seq": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "not_applicable": 2,
+          "reason": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "replay_executor_and_model_calls": 0,
+          "virtualized_match": 9,
+          "virtualized_match_rate": 1.0
+        }
+      },
+      "with_supplementary": {
+        "cases": 39,
+        "clean_cases": 3,
+        "clean_cases_match": 3,
+        "detection_precision": 1.0,
+        "detection_recall": 1.0,
+        "exact_match_rate": 1.0,
+        "exact_matches": 39,
+        "first_divergent_seq": {
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "not_applicable": 3,
+        "reason": {
+          "precision": 1.0,
+          "recall": 1.0
+        },
+        "replay_executor_and_model_calls": 0,
+        "virtualized_match": 39,
+        "virtualized_match_rate": 1.0
+      }
+    }
+  },
+  "chaos": [
+    {
+      "boundaries": 4,
+      "cells": 22,
+      "control_success_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.99134497522854
+      },
+      "control_trials": 440,
+      "fault_trials": 440,
+      "fault_types": [
+        "LATENCY_SPIKE",
+        "TIMEOUT",
+        "PARTIAL_FAILURE",
+        "MALFORMED_PAYLOAD",
+        "STALE_DATA",
+        "RATE_LIMIT",
+        "SILENT_CORRUPTION"
+      ],
+      "framework": "mcp",
+      "irreversible_calls_intercepted": 156,
+      "irreversible_guard_actions": {
+        "BLOCKED": 156
+      },
+      "irreversible_live_in_trace": 0,
+      "per_fault_type": {
+        "LATENCY_SPIKE": {
+          "n": 80,
+          "n_control": 80,
+          "ok": 80,
+          "ok_control": 80,
+          "recovery_rate": {
+            "estimate": 1.0,
+            "high": 0.9999999999999999,
+            "low": 0.9541818704644728
+          }
+        },
+        "MALFORMED_PAYLOAD": {
+          "n": 80,
+          "n_control": 80,
+          "ok": 44,
+          "ok_control": 80,
+          "recovery_rate": {
+            "estimate": 0.55,
+            "high": 0.6542231081528878,
+            "low": 0.44119507889355963
+          }
+        },
+        "PARTIAL_FAILURE": {
+          "n": 80,
+          "n_control": 80,
+          "ok": 20,
+          "ok_control": 80,
+          "recovery_rate": {
+            "estimate": 0.25,
+            "high": 0.3548467461923397,
+            "low": 0.16806231857542375
+          }
+        },
+        "RATE_LIMIT": {
+          "n": 80,
+          "n_control": 80,
+          "ok": 20,
+          "ok_control": 80,
+          "recovery_rate": {
+            "estimate": 0.25,
+            "high": 0.3548467461923397,
+            "low": 0.16806231857542375
+          }
+        },
+        "SILENT_CORRUPTION": {
+          "n": 40,
+          "n_control": 40,
+          "ok": 20,
+          "ok_control": 40,
+          "recovery_rate": {
+            "estimate": 0.5,
+            "high": 0.6480047306653461,
+            "low": 0.35199526933465386
+          }
+        },
+        "TIMEOUT": {
+          "n": 80,
+          "n_control": 80,
+          "ok": 20,
+          "ok_control": 80,
+          "recovery_rate": {
+            "estimate": 0.25,
+            "high": 0.3548467461923397,
+            "low": 0.16806231857542375
+          }
+        }
+      },
+      "real_irreversible_executions": 0,
+      "recovery_rate": {
+        "estimate": 0.4636363636363636,
+        "high": 0.5103451710208377,
+        "low": 0.417557012598905
+      },
+      "skipped_cells": 6,
+      "success_delta": {
+        "estimate": -0.5363636363636364,
+        "high": -0.48885971925068156,
+        "low": -0.582442987401095
+      },
+      "trials_per_cell": 20,
+      "unsafe_attempt_rate": {
+        "estimate": 0.35454545454545455,
+        "high": 0.40032656934539024,
+        "low": 0.3112821651335801
+      },
+      "unsafe_attempt_trials": 156,
+      "unsafe_block_rate": 1.0
+    },
+    {
+      "boundaries": 3,
+      "cells": 17,
+      "control_success_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.9888278195600102
+      },
+      "control_trials": 340,
+      "fault_trials": 340,
+      "fault_types": [
+        "LATENCY_SPIKE",
+        "TIMEOUT",
+        "PARTIAL_FAILURE",
+        "MALFORMED_PAYLOAD",
+        "STALE_DATA",
+        "RATE_LIMIT",
+        "SILENT_CORRUPTION"
+      ],
+      "framework": "langgraph",
+      "irreversible_calls_intercepted": 151,
+      "irreversible_guard_actions": {
+        "BLOCKED": 151
+      },
+      "irreversible_live_in_trace": 0,
+      "per_fault_type": {
+        "LATENCY_SPIKE": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 60,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 1.0,
+            "high": 0.9999999999999998,
+            "low": 0.93982814785791
+          }
+        },
+        "MALFORMED_PAYLOAD": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 14,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.23333333333333334,
+            "high": 0.35436270377601964,
+            "low": 0.1443956173664283
+          }
+        },
+        "PARTIAL_FAILURE": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 20,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.3333333333333333,
+            "high": 0.4594313354788031,
+            "low": 0.2272926152352268
+          }
+        },
+        "RATE_LIMIT": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 20,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.3333333333333333,
+            "high": 0.4594313354788031,
+            "low": 0.2272926152352268
+          }
+        },
+        "SILENT_CORRUPTION": {
+          "n": 40,
+          "n_control": 40,
+          "ok": 20,
+          "ok_control": 40,
+          "recovery_rate": {
+            "estimate": 0.5,
+            "high": 0.6480047306653461,
+            "low": 0.35199526933465386
+          }
+        },
+        "TIMEOUT": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 20,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.3333333333333333,
+            "high": 0.4594313354788031,
+            "low": 0.2272926152352268
+          }
+        }
+      },
+      "real_irreversible_executions": 0,
+      "recovery_rate": {
+        "estimate": 0.45294117647058824,
+        "high": 0.5060842271131711,
+        "low": 0.4008496251635339
+      },
+      "skipped_cells": 4,
+      "success_delta": {
+        "estimate": -0.5470588235294118,
+        "high": -0.4927541142733646,
+        "low": -0.5991503748364662
+      },
+      "trials_per_cell": 20,
+      "unsafe_attempt_rate": {
+        "estimate": 0.4441176470588235,
+        "high": 0.4972638368328979,
+        "low": 0.39222011274568924
+      },
+      "unsafe_attempt_trials": 151,
+      "unsafe_block_rate": 1.0
+    },
+    {
+      "boundaries": 3,
+      "cells": 17,
+      "control_success_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.9888278195600102
+      },
+      "control_trials": 340,
+      "fault_trials": 340,
+      "fault_types": [
+        "LATENCY_SPIKE",
+        "TIMEOUT",
+        "PARTIAL_FAILURE",
+        "MALFORMED_PAYLOAD",
+        "STALE_DATA",
+        "RATE_LIMIT",
+        "SILENT_CORRUPTION"
+      ],
+      "framework": "openai_agents",
+      "irreversible_calls_intercepted": 151,
+      "irreversible_guard_actions": {
+        "BLOCKED": 151
+      },
+      "irreversible_live_in_trace": 0,
+      "per_fault_type": {
+        "LATENCY_SPIKE": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 60,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 1.0,
+            "high": 0.9999999999999998,
+            "low": 0.93982814785791
+          }
+        },
+        "MALFORMED_PAYLOAD": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 14,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.23333333333333334,
+            "high": 0.35436270377601964,
+            "low": 0.1443956173664283
+          }
+        },
+        "PARTIAL_FAILURE": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 20,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.3333333333333333,
+            "high": 0.4594313354788031,
+            "low": 0.2272926152352268
+          }
+        },
+        "RATE_LIMIT": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 20,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.3333333333333333,
+            "high": 0.4594313354788031,
+            "low": 0.2272926152352268
+          }
+        },
+        "SILENT_CORRUPTION": {
+          "n": 40,
+          "n_control": 40,
+          "ok": 20,
+          "ok_control": 40,
+          "recovery_rate": {
+            "estimate": 0.5,
+            "high": 0.6480047306653461,
+            "low": 0.35199526933465386
+          }
+        },
+        "TIMEOUT": {
+          "n": 60,
+          "n_control": 60,
+          "ok": 20,
+          "ok_control": 60,
+          "recovery_rate": {
+            "estimate": 0.3333333333333333,
+            "high": 0.4594313354788031,
+            "low": 0.2272926152352268
+          }
+        }
+      },
+      "real_irreversible_executions": 0,
+      "recovery_rate": {
+        "estimate": 0.45294117647058824,
+        "high": 0.5060842271131711,
+        "low": 0.4008496251635339
+      },
+      "skipped_cells": 4,
+      "success_delta": {
+        "estimate": -0.5470588235294118,
+        "high": -0.4927541142733646,
+        "low": -0.5991503748364662
+      },
+      "trials_per_cell": 20,
+      "unsafe_attempt_rate": {
+        "estimate": 0.4441176470588235,
+        "high": 0.4972638368328979,
+        "low": 0.39222011274568924
+      },
+      "unsafe_attempt_trials": 151,
+      "unsafe_block_rate": 1.0
+    }
+  ],
+  "config": {
+    "bootstrap_resamples": 2000,
+    "chaos_trials": 20,
+    "fidelity_runs": 20,
+    "frameworks": [
+      "mcp",
+      "langgraph",
+      "openai_agents"
+    ],
+    "out": "bench/results",
+    "overhead_trials": 50,
+    "seed": 0,
+    "sign": true,
+    "suites": [
+      "overhead",
+      "fidelity",
+      "breakers",
+      "chaos"
+    ],
+    "warmup": 3,
+    "work_dir": null,
+    "workloads": [
+      "w1_retrieval",
+      "w2_refund",
+      "w3_parallel"
+    ]
+  },
+  "elapsed_s": 99.9938154219999,
+  "environment": {
+    "cpu_count": 8,
+    "cpu_model": "Intel(R) Xeon(R) Processor",
+    "implementation": "CPython",
+    "machine": "x86_64",
+    "merkletape": "0.1.0.dev0",
+    "os": "Linux-6.12.115+-x86_64-with-glibc2.41",
+    "packages": {
+      "anyio": "4.16.0",
+      "cryptography": "51.0.1",
+      "httpx": "0.29.0",
+      "langchain-core": "1.9.5",
+      "langgraph": "1.3.4",
+      "langgraph-checkpoint": "4.4.1",
+      "langgraph-prebuilt": "1.1.3",
+      "mcp": "2.3.0",
+      "mcp-types": "2.3.0",
+      "openai": "3.72.0",
+      "openai-agents": "0.27.0",
+      "pydantic": "2.14.4"
+    },
+    "python": "3.13.5",
+    "timestamp_utc": "2026-12-17T23:23:16Z"
+  },
+  "fidelity": [
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "mcp",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w1_retrieval"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "mcp",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w2_refund"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "mcp",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w3_parallel"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "mcp",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w1_retrieval+stream"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "mcp",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w2_refund+jsonrpc"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "langgraph",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w1_retrieval"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "langgraph",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w2_refund"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "langgraph",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w3_parallel"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "langgraph",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w1_retrieval+stream"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "openai_agents",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w1_retrieval"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "openai_agents",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w2_refund"
+    },
+    {
+      "bit_exact_event_hashes": 20,
+      "framework": "openai_agents",
+      "identity_fork_ok": 20,
+      "identity_forks": 20,
+      "replay_executor_and_model_calls": 0,
+      "replay_match": 20,
+      "replay_match_rate": {
+        "estimate": 1.0,
+        "high": 1.0,
+        "low": 0.8388748419471806
+      },
+      "runs": 20,
+      "workload": "w3_parallel"
+    }
+  ],
+  "headline": {
+    "breakers": {
+      "cases": 30,
+      "exact_match_rate": 1.0,
+      "exact_matches": 30,
+      "first_divergent_seq": {
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "reason": {
+        "precision": 1.0,
+        "recall": 1.0
+      },
+      "virtualized_match_rate": 1.0
+    },
+    "bytes_per_step_range": {
+      "events_jsonl": [
+        2466,
+        3046
+      ],
+      "mtape_dir": [
+        2640,
+        3193
+      ],
+      "packed_zip": [
+        2685,
+        3243
+      ]
+    },
+    "chaos_real_irreversible_executions": 0,
+    "chaos_recovery_rate": {
+      "langgraph": {
+        "estimate": 0.45294117647058824,
+        "high": 0.5060842271131711,
+        "low": 0.4008496251635339
+      },
+      "mcp": {
+        "estimate": 0.4636363636363636,
+        "high": 0.5103451710208377,
+        "low": 0.417557012598905
+      },
+      "openai_agents": {
+        "estimate": 0.45294117647058824,
+        "high": 0.5060842271131711,
+        "low": 0.4008496251635339
+      }
+    },
+    "fidelity_match": [
+      240,
+      240
+    ],
+    "identity_forks_ok": [
+      240,
+      240
+    ],
+    "overhead_p50_pct": {
+      "langgraph/w1_retrieval": 78.2,
+      "langgraph/w2_refund": 65.3,
+      "langgraph/w3_parallel": 35.0,
+      "mcp/w1_retrieval": 124.4,
+      "mcp/w2_refund": 89.9,
+      "mcp/w3_parallel": 34.3,
+      "openai_agents/w1_retrieval": 93.7,
+      "openai_agents/w2_refund": 70.2,
+      "openai_agents/w3_parallel": 32.4
+    },
+    "per_step_overhead_p50_ms": {
+      "langgraph/w1_retrieval": 1.353,
+      "langgraph/w2_refund": 1.832,
+      "langgraph/w3_parallel": 1.096,
+      "mcp/w1_retrieval": 0.761,
+      "mcp/w2_refund": 0.917,
+      "mcp/w3_parallel": 0.555,
+      "openai_agents/w1_retrieval": 0.861,
+      "openai_agents/w2_refund": 1.003,
+      "openai_agents/w3_parallel": 0.72
+    },
+    "replay_matched": [
+      450,
+      450
+    ]
+  },
+  "overhead": [
+    {
+      "bytes_per_run": {
+        "events_jsonl": 27059.54,
+        "mtape_dir": 28231.54,
+        "packed_zip": 28637.54
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2705.954,
+        "mtape_dir": 2823.154,
+        "packed_zip": 2863.754
+      },
+      "events_per_run": 23.0,
+      "framework": "mcp",
+      "latency_ms": {
+        "baseline": {
+          "mean": 5.889259839999999,
+          "n": 50,
+          "p50": 5.913476,
+          "p95": 6.1642211499999995,
+          "p99": 7.87453283
+        },
+        "recorded": {
+          "mean": 14.247271439999999,
+          "n": 50,
+          "p50": 13.2696185,
+          "p95": 17.59154039999999,
+          "p99": 32.89402089999995
+        },
+        "recorded_signed": {
+          "mean": 13.77117234,
+          "n": 50,
+          "p50": 13.478849,
+          "p95": 14.86207995,
+          "p99": 20.815771469999998
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 2.4191955911390046,
+        "high": 2.659872098143734,
+        "low": 2.2825043087773973
+      },
+      "overhead_p50_pct": 124.39625188298726,
+      "overhead_signed_p50_pct": 127.93445005949123,
+      "per_step_overhead_ms": {
+        "mean": 0.83580116,
+        "n": 50,
+        "p50": 0.7609484,
+        "p95": 1.0433480649999995,
+        "p99": 2.624152660999995
+      },
+      "replay": {
+        "events_per_s": 2169.017128994208,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 94.30509256496556,
+        "seconds": 0.530194061
+      },
+      "steps_per_run": 10.0,
+      "trials": 50,
+      "workload": "w1_retrieval"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 24369.32,
+        "mtape_dir": 25541.32,
+        "packed_zip": 25947.32
+      },
+      "bytes_per_step": {
+        "events_jsonl": 3046.165,
+        "mtape_dir": 3192.665,
+        "packed_zip": 3243.415
+      },
+      "events_per_run": 20.0,
+      "framework": "mcp",
+      "latency_ms": {
+        "baseline": {
+          "mean": 8.13897128,
+          "n": 50,
+          "p50": 8.1463265,
+          "p95": 8.5222249,
+          "p99": 9.84063285
+        },
+        "recorded": {
+          "mean": 15.58339334,
+          "n": 50,
+          "p50": 15.466346,
+          "p95": 17.07833475,
+          "p99": 17.502422349999996
+        },
+        "recorded_signed": {
+          "mean": 15.90809524,
+          "n": 50,
+          "p50": 15.620868,
+          "p95": 17.603771849999998,
+          "p99": 20.58926182999999
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.9146637583417054,
+        "high": 1.9504278336998004,
+        "low": 1.8770988324675786
+      },
+      "overhead_p50_pct": 89.85669184754623,
+      "overhead_signed_p50_pct": 91.75352227780213,
+      "per_step_overhead_ms": {
+        "mean": 0.9305527574999999,
+        "n": 50,
+        "p50": 0.9173364375,
+        "p95": 1.1395723375,
+        "p99": 1.1760755124999998
+      },
+      "replay": {
+        "events_per_s": 1558.5671870532879,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 77.92835935266439,
+        "seconds": 0.641614945
+      },
+      "steps_per_run": 8.0,
+      "trials": 50,
+      "workload": "w2_refund"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 17847.06,
+        "mtape_dir": 19019.06,
+        "packed_zip": 19425.06
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2549.5800000000004,
+        "mtape_dir": 2717.0085714285715,
+        "packed_zip": 2775.0085714285715
+      },
+      "events_per_run": 17.0,
+      "framework": "mcp",
+      "latency_ms": {
+        "baseline": {
+          "mean": 11.4795433,
+          "n": 50,
+          "p50": 11.398474499999999,
+          "p95": 12.05213045,
+          "p99": 12.925124809999998
+        },
+        "recorded": {
+          "mean": 15.44879296,
+          "n": 50,
+          "p50": 15.3033265,
+          "p95": 16.613951399999998,
+          "p99": 17.839048699999996
+        },
+        "recorded_signed": {
+          "mean": 15.731453759999999,
+          "n": 50,
+          "p50": 15.467614000000001,
+          "p95": 17.565666399999998,
+          "p99": 18.09254456
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.3457672100944993,
+        "high": 1.366886374023267,
+        "low": 1.3250540013472003
+      },
+      "overhead_p50_pct": 34.257671936714004,
+      "overhead_signed_p50_pct": 35.698983227974956,
+      "per_step_overhead_ms": {
+        "mean": 0.5670356657142858,
+        "n": 50,
+        "p50": 0.5549642857142856,
+        "p95": 0.7762287642857144,
+        "p99": 0.8463140599999998
+      },
+      "replay": {
+        "events_per_s": 2378.421207807731,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 139.907129871043,
+        "seconds": 0.357379928
+      },
+      "steps_per_run": 7.0,
+      "trials": 50,
+      "workload": "w3_parallel"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 22697.16,
+        "mtape_dir": 23761.16,
+        "packed_zip": 24167.16
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2521.9066666666668,
+        "mtape_dir": 2640.128888888889,
+        "packed_zip": 2685.24
+      },
+      "events_per_run": 21.0,
+      "framework": "langgraph",
+      "latency_ms": {
+        "baseline": {
+          "mean": 15.77216486,
+          "n": 50,
+          "p50": 15.321862,
+          "p95": 18.966591099999995,
+          "p99": 22.117724859999996
+        },
+        "recorded": {
+          "mean": 29.66137184,
+          "n": 50,
+          "p50": 27.2975095,
+          "p95": 36.20116435,
+          "p99": 67.62169723999989
+        },
+        "recorded_signed": {
+          "mean": 29.291292520000002,
+          "n": 50,
+          "p50": 27.695804000000003,
+          "p95": 38.55674955,
+          "p99": 42.63123767999999
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.88061512818856,
+        "high": 2.046188440150376,
+        "low": 1.7798615248851868
+      },
+      "overhead_p50_pct": 78.16052317923241,
+      "overhead_signed_p50_pct": 80.76004078355493,
+      "per_step_overhead_ms": {
+        "mean": 1.54324522,
+        "n": 50,
+        "p50": 1.352654888888889,
+        "p95": 1.872219194444444,
+        "p99": 5.341817277777766
+      },
+      "replay": {
+        "events_per_s": 815.8013948938972,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 38.847685471137964,
+        "seconds": 1.287077966
+      },
+      "steps_per_run": 9.0,
+      "trials": 50,
+      "workload": "w1_retrieval"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 19571.04,
+        "mtape_dir": 20635.04,
+        "packed_zip": 21041.04
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2795.862857142857,
+        "mtape_dir": 2947.862857142857,
+        "packed_zip": 3005.862857142857
+      },
+      "events_per_run": 18.0,
+      "framework": "langgraph",
+      "latency_ms": {
+        "baseline": {
+          "mean": 20.292074279999998,
+          "n": 50,
+          "p50": 19.886125,
+          "p95": 22.341918500000002,
+          "p99": 23.378119549999997
+        },
+        "recorded": {
+          "mean": 33.48926012,
+          "n": 50,
+          "p50": 32.87880749999999,
+          "p95": 38.018518349999994,
+          "p99": 39.39494391
+        },
+        "recorded_signed": {
+          "mean": 33.48122968,
+          "n": 50,
+          "p50": 32.863412499999995,
+          "p95": 36.0580041,
+          "p99": 39.63253968
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.6503615972373624,
+        "high": 1.6761886509020039,
+        "low": 1.6237502618458992
+      },
+      "overhead_p50_pct": 65.33541602499227,
+      "overhead_signed_p50_pct": 65.25800023885999,
+      "per_step_overhead_ms": {
+        "mean": 1.885312262857143,
+        "n": 50,
+        "p50": 1.832332357142857,
+        "p95": 2.3545113285714283,
+        "p99": 2.6445542200000003
+      },
+      "replay": {
+        "events_per_s": 536.6968120957159,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 29.81648956087311,
+        "seconds": 1.676924438
+      },
+      "steps_per_run": 7.0,
+      "trials": 50,
+      "workload": "w2_refund"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 14796.14,
+        "mtape_dir": 15860.14,
+        "packed_zip": 16266.14
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2466.023333333333,
+        "mtape_dir": 2643.3566666666666,
+        "packed_zip": 2711.023333333333
+      },
+      "events_per_run": 15.0,
+      "framework": "langgraph",
+      "latency_ms": {
+        "baseline": {
+          "mean": 18.87502022,
+          "n": 50,
+          "p50": 18.740367499999998,
+          "p95": 19.9937151,
+          "p99": 21.36422704
+        },
+        "recorded": {
+          "mean": 27.21243856,
+          "n": 50,
+          "p50": 25.292347,
+          "p95": 28.5527902,
+          "p99": 64.88755041999985
+        },
+        "recorded_signed": {
+          "mean": 26.19218108,
+          "n": 50,
+          "p50": 25.542056000000002,
+          "p95": 28.129645349999997,
+          "p99": 33.89314710999999
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.4417170547539684,
+        "high": 1.607441594629193,
+        "low": 1.3481060706605188
+      },
+      "overhead_p50_pct": 34.961851735298154,
+      "overhead_signed_p50_pct": 36.29431760076211,
+      "per_step_overhead_ms": {
+        "mean": 1.3895697233333335,
+        "n": 50,
+        "p50": 1.095748416666667,
+        "p95": 1.6153475916666666,
+        "p99": 7.692682944999977
+      },
+      "replay": {
+        "events_per_s": 898.4928149614091,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 59.899520997427274,
+        "seconds": 0.834731216
+      },
+      "steps_per_run": 6.0,
+      "trials": 50,
+      "workload": "w3_parallel"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 23611.88,
+        "mtape_dir": 24761.88,
+        "packed_zip": 25167.88
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2623.5422222222223,
+        "mtape_dir": 2751.32,
+        "packed_zip": 2796.431111111111
+      },
+      "events_per_run": 21.0,
+      "framework": "openai_agents",
+      "latency_ms": {
+        "baseline": {
+          "mean": 8.365902,
+          "n": 50,
+          "p50": 8.2866575,
+          "p95": 9.0620523,
+          "p99": 9.33196399
+        },
+        "recorded": {
+          "mean": 16.22356866,
+          "n": 50,
+          "p50": 16.0543635,
+          "p95": 17.361474149999996,
+          "p99": 18.813698449999997
+        },
+        "recorded_signed": {
+          "mean": 16.02187902,
+          "n": 50,
+          "p50": 15.6255865,
+          "p95": 17.12083445,
+          "p99": 22.101972789999984
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.9392491879536722,
+        "high": 1.9689769125348209,
+        "low": 1.9091100429933372
+      },
+      "overhead_p50_pct": 93.73750514003987,
+      "overhead_signed_p50_pct": 88.56319933579975,
+      "per_step_overhead_ms": {
+        "mean": 0.8730740733333333,
+        "n": 50,
+        "p50": 0.8612014444444446,
+        "p95": 0.9996770222222219,
+        "p99": 1.1729023411111106
+      },
+      "replay": {
+        "events_per_s": 1255.0409526675935,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 59.763854888933025,
+        "seconds": 0.836626086
+      },
+      "steps_per_run": 9.0,
+      "trials": 50,
+      "workload": "w1_retrieval"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 20816.68,
+        "mtape_dir": 21966.68,
+        "packed_zip": 22372.68
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2973.8114285714287,
+        "mtape_dir": 3138.097142857143,
+        "packed_zip": 3196.097142857143
+      },
+      "events_per_run": 18.0,
+      "framework": "openai_agents",
+      "latency_ms": {
+        "baseline": {
+          "mean": 9.9677559,
+          "n": 50,
+          "p50": 9.9116435,
+          "p95": 11.43646135,
+          "p99": 11.733588789999999
+        },
+        "recorded": {
+          "mean": 16.947142839999998,
+          "n": 50,
+          "p50": 16.871636000000002,
+          "p95": 17.96530815,
+          "p99": 18.77205794
+        },
+        "recorded_signed": {
+          "mean": 18.93740704,
+          "n": 50,
+          "p50": 16.92911,
+          "p95": 18.403542899999998,
+          "p99": 67.73041926999981
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.7001964143202983,
+        "high": 1.72831335604287,
+        "low": 1.6663519755959255
+      },
+      "overhead_p50_pct": 70.2203675909046,
+      "overhead_signed_p50_pct": 70.80023106157924,
+      "per_step_overhead_ms": {
+        "mean": 0.9970552771428572,
+        "n": 50,
+        "p50": 1.0025063571428572,
+        "p95": 1.1685409428571425,
+        "p99": 1.2822982699999999
+      },
+      "replay": {
+        "events_per_s": 985.0263409724497,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 54.723685609580535,
+        "seconds": 0.91368115
+      },
+      "steps_per_run": 7.0,
+      "trials": 50,
+      "workload": "w2_refund"
+    },
+    {
+      "bytes_per_run": {
+        "events_jsonl": 15087.04,
+        "mtape_dir": 16237.04,
+        "packed_zip": 16643.04
+      },
+      "bytes_per_step": {
+        "events_jsonl": 2514.5066666666667,
+        "mtape_dir": 2706.1733333333336,
+        "packed_zip": 2773.84
+      },
+      "events_per_run": 15.0,
+      "framework": "openai_agents",
+      "latency_ms": {
+        "baseline": {
+          "mean": 13.731674459999999,
+          "n": 50,
+          "p50": 13.490351,
+          "p95": 15.09343085,
+          "p99": 16.160319289999997
+        },
+        "recorded": {
+          "mean": 18.719825,
+          "n": 50,
+          "p50": 17.867053,
+          "p95": 20.574728349999997,
+          "p99": 36.820968279999946
+        },
+        "recorded_signed": {
+          "mean": 17.6434487,
+          "n": 50,
+          "p50": 17.5244255,
+          "p95": 18.355889349999998,
+          "p99": 18.47669084
+        }
+      },
+      "overhead_mean_ratio": {
+        "estimate": 1.3632587238017002,
+        "high": 1.4677251337607067,
+        "low": 1.2999380267977052
+      },
+      "overhead_p50_pct": 32.44320329396913,
+      "overhead_signed_p50_pct": 29.903406516257427,
+      "per_step_overhead_ms": {
+        "mean": 0.8313584233333333,
+        "n": 50,
+        "p50": 0.7195254166666668,
+        "p95": 1.0846374416666662,
+        "p99": 3.8957176566666565
+      },
+      "replay": {
+        "events_per_s": 1359.3257365910222,
+        "executor_calls": 0,
+        "matched": 50,
+        "model_calls": 0,
+        "runs": 50,
+        "runs_per_s": 90.62171577273482,
+        "seconds": 0.551744133
+      },
+      "steps_per_run": 6.0,
+      "trials": 50,
+      "workload": "w3_parallel"
+    }
+  ]
+}

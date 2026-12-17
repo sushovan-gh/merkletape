@@ -73,3 +73,39 @@ def test_async_tools_complete_in_recorded_order(tmp_path: Path) -> None:
     assert rep.matched and rep.output == res.output
     loose = mt.replay(path, agent, store=False, reimpose_order=False)
     assert loose.certificate.divergence["divergence_reason"] == "ORDERING_DIVERGENCE"
+
+
+def _fanout_agent(rt: mt.Session, task: Any) -> dict[str, int]:
+    @rt.tool(effect=Effect.READ_ONLY)
+    async def square(n: int) -> int:
+        if rt.live_capable:
+            await asyncio.sleep(0.001 * (5 - n))
+        return n * n
+
+    async def main() -> dict[str, int]:
+        values = await asyncio.gather(*(square(n=n) for n in range(5)))
+        return {str(n): v for n, v in zip(range(5), values, strict=True)}
+
+    return asyncio.run(main())
+
+
+def test_fork_inside_a_concurrent_fanout(tmp_path: Path) -> None:
+    from merkletape.core.store.bundle import open_bundle
+    from merkletape.core.verify import load_events
+    from merkletape.runtime.guarded import Intervention
+
+    path = tmp_path / "f.mtape"
+    res = mt.run(path, _fanout_agent, None)
+    events = load_events(open_bundle(path), res.run_id)
+    results = [e for e in events if e["event_type"] == "TOOL_RESULT"]
+    mid = results[2]
+    # identity fork at a result while other calls are still in flight: same outcome, and every
+    # in-flight call gets its own recorded result
+    fk = mt.fork(path, _fanout_agent, at=mid["seq"])
+    assert fk.output == res.output == {str(n): n * n for n in range(5)}
+    # the intervention lands on the call recorded at the fork point, not on whichever finishes
+    target = mid["payload"]["result"]
+    fk2 = mt.fork(path, _fanout_agent, at=mid["seq"], run_id=res.run_id, intervention=Intervention(
+        "tool_result", (("/payload/result", -1),)))
+    changed = {k: v for k, v in fk2.output.items() if v != res.output[k]}
+    assert changed == {k: -1 for k, v in res.output.items() if v == target}

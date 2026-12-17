@@ -12,6 +12,7 @@ import json
 import os
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any
 
 from merkletape._version import __version__
@@ -413,6 +414,39 @@ def cmd_shadow(args: argparse.Namespace) -> int:
     return EXIT_OK if res.matched else EXIT_FAIL
 
 
+def cmd_bench(args: argparse.Namespace) -> int:
+    from merkletape.bench.harness import SUITES, BenchConfig, run_bench
+    from merkletape.bench.workloads import WORKLOADS
+
+    suites = SUITES if not args.suite or "all" in args.suite else tuple(args.suite)
+    sign = not args.no_sign
+    if sign:
+        try:
+            import cryptography  # noqa: F401
+        except ImportError:
+            sign = False
+    cfg = BenchConfig(
+        suites=suites,
+        frameworks=tuple(args.framework or ("mcp", "langgraph", "openai_agents")),
+        workloads=tuple(args.workload or WORKLOADS),
+        overhead_trials=5 if args.quick else args.overhead_trials,
+        warmup=1 if args.quick else args.warmup,
+        fidelity_runs=2 if args.quick else args.fidelity_runs,
+        chaos_trials=2 if args.quick else args.chaos_trials,
+        bootstrap_resamples=200 if args.quick else args.bootstrap,
+        seed=args.seed, sign=sign, out=Path(args.out) if args.out else None,
+        progress=None if args.json else (lambda msg: print(f"  {msg}", file=sys.stderr)),
+    )
+    res = run_bench(cfg)
+    if args.json:
+        _print_json(res["headline"])
+    else:
+        print(json.dumps(res["headline"], indent=2, sort_keys=True))
+        if cfg.out:
+            print(f"results: {cfg.out}/results.json, {cfg.out}/summary.md")
+    return 0
+
+
 def cmd_chaos(args: argparse.Namespace) -> int:
     from merkletape.chaos.faults import FAULT_TYPES, FaultSpec
     from merkletape.chaos.plan import Plan
@@ -601,6 +635,28 @@ def build_parser() -> argparse.ArgumentParser:
     ch.add_argument("--json", action="store_true")
     _add_guard_flags(ch)
     ch.set_defaults(func=cmd_chaos)
+
+    bn = sub.add_parser("bench", help="run the reproducible systems benchmark")
+    bn.add_argument("--suite", action="append", choices=["all", "overhead", "fidelity",
+                                                          "breakers", "chaos"],
+                    help="suite to run (repeatable; default all)")
+    bn.add_argument("--framework", action="append", choices=["mcp", "langgraph",
+                                                              "openai_agents"],
+                    help="framework adapter (repeatable; default all three)")
+    bn.add_argument("--workload", action="append",
+                    choices=["w1_retrieval", "w2_refund", "w3_parallel"])
+    bn.add_argument("--overhead-trials", type=int, default=50)
+    bn.add_argument("--warmup", type=int, default=3)
+    bn.add_argument("--fidelity-runs", type=int, default=20)
+    bn.add_argument("--chaos-trials", type=int, default=20)
+    bn.add_argument("--bootstrap", type=int, default=2000)
+    bn.add_argument("--seed", type=int, default=0)
+    bn.add_argument("--no-sign", action="store_true", help="skip the signed overhead arm")
+    bn.add_argument("--quick", action="store_true",
+                    help="small trial counts for a smoke run (5/2/2/2)")
+    bn.add_argument("--out", help="directory for results.json and summary.md")
+    bn.add_argument("--json", action="store_true", help="print the headline as JSON")
+    bn.set_defaults(func=cmd_bench)
 
     ri = sub.add_parser("reindex", help="rebuild the derived index.sqlite")
     ri.add_argument("bundle")

@@ -11,7 +11,8 @@ names the first divergent event and a typed reason.
 > Status: pre-alpha (`0.1.0.dev0`). Implemented: trace core, signing, verification, recording,
 > offline replay with certificates, forking, trajectory diff, the side-effect guard,
 > LIVE_SHADOW, paired fault-injection experiments and adapters for raw MCP, LangGraph and the
-> OpenAI Agents SDK (milestones M0-M5 of [docs/architecture.md](docs/architecture.md)).
+> OpenAI Agents SDK, and the `merkletape bench` benchmark (milestones M0-M6 of
+> [docs/architecture.md](docs/architecture.md)).
 
 ## Install
 
@@ -169,6 +170,49 @@ def agent(rt, task):
 mt.run("runs/mcp.mtape", agent, "river", adapter="mcp")
 mt.replay("runs/mcp.mtape", agent)        # no connection to the server
 ```
+
+## Benchmark
+
+`merkletape bench` (`pip install -e ".[bench]"`) runs four suites over three workloads (W1 search
+Q&A, W2 refund workflow, W3 parallel lookups) under all three frameworks. It uses deterministic
+local stubs (a scripted model behind each framework's own model interface, in-process tools
+and an in-process MCP server), so it needs no network or API keys. It writes `results.json` and
+`summary.md`, both with environment metadata.
+
+```bash
+merkletape bench --out bench/results            # full run (about 100 s on the machine below)
+merkletape bench --quick --suite breakers       # smoke run of one suite
+```
+
+These are the results committed in [bench/results/](bench/results/summary.md). They were measured
+on Python 3.13.5, Linux x86_64 and an 8-vCPU Intel Xeon, with mcp 2.3.0, langgraph 1.3.4
+(langchain-core 1.9.5) and openai-agents 0.27.0 (openai 3.72.0). Trial counts: 50 overhead
+trials per cell, 20 fidelity runs per cell and 20 chaos trials per (boundary, fault) cell.
+
+- **Recording overhead:** 0.56-1.83 ms per step at the median (steps = model requests plus tool
+  calls). The stub baselines run in 6-20 ms with no model or network latency, so the relative
+  overhead (+32% to +124% at p50) is an upper bound. With an Ed25519-signed manifest, p50 stayed
+  within -5 to +4 points of the unsigned arm.
+- **Storage:** 2.5-3.0 KB per step in `events.jsonl`, 2.7-3.2 KB per step as a packed archive.
+- **Replay:** 450/450 offline replays of the overhead recordings gave MATCH, running at 30-140
+  runs/s with 0 model or tool calls.
+- **Replay fidelity:** 240/240 offline replays gave MATCH with bit-identical event hashes. This
+  covers 12 framework x workload variants: streaming for MCP and LangGraph, plus the raw
+  JSON-RPC MCP proxy. 240/240 identity forks at a mid-run tool result verified and ended with
+  the source's output.
+- **Replay-breaker suite** (architecture section 5.3, B1-B11; 30 applicable framework cases):
+  - Virtualized arm: MATCH in 30/30 cases.
+  - Unvirtualized arm: the verdict, the first divergent seq and the typed reason were all
+    exactly right in 30/30 cases (precision and recall 1.0 for both seq and reason).
+  - The supplementary tampering, unrecorded side effect and output mutation cases (S1-S3) also
+    came out exact, for 39/39 in total.
+  - These causes are planted in a small, purpose-built suite, so this measures diagnostic
+    correctness, not coverage of real-world failures.
+- **Paired chaos slice** (W2; 7 fault types at every tool boundary; 1,120 fault trials, each
+  paired with a control):
+  - Recovery was 45-46% against 100% control success (Wilson 95% CI about +/-5 points).
+  - 458 attempts to re-issue the irreversible refund were all blocked by the guard.
+  - 0 real irreversible executions, as counted by the refund tool's own side-effect counter.
 
 ## Development
 

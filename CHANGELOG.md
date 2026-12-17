@@ -31,3 +31,14 @@
   by `BoundaryGuard`, and SDK_DRIFT for changed tool schemas. Real-SDK integration tests
   (in-process and stdio MCP servers, LangGraph `StateGraph` + `ToolNode`, Agents `Runner`) and
   the three canonical benchmark workloads under each framework.
+- M6: `merkletape bench`. Its suites: recording overhead (interleaved baseline, recorded and
+  signed arms, p50/p95/p99, paired per-step overhead with bootstrap CI, bytes per step for the
+  event log, bundle and packed archive, replay throughput), replay fidelity (offline MATCH,
+  bit-identical event hashes, identity forks), the B1-B11 replay-breaker suite plus S1-S3
+  (ground truth computed from each recording, virtualized and unvirtualized arms, precision and
+  recall on the first divergent seq and reason) and a paired chaos slice on the refund workflow
+  (recovery, success delta, unsafe-attempt and block rates with 95% intervals, and real
+  irreversible executions counted independently). Writes JSON plus a Markdown summary with
+  environment metadata; the committed results are in `bench/results/`. Fix: a fork inside a
+  concurrent fan-out now applies its intervention to the call recorded at the fork point, and
+  calls still in flight there receive their own recorded results.

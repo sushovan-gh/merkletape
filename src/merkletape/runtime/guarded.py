@@ -281,6 +281,7 @@ class GuardedSession(Replayer):
         self.oracle_verdict: dict[str, Any] | None = None
         self.writer: RunWriter | None = None
         self.phase = "prefix" if fork_at is not None else "live"
+        self._inflight_served: set[str] = set()
         self._sync_limit = fork_at if fork_at is not None else 0
         self.stats = GuardStats()
         self.fault_events: list[dict[str, Any]] = []
@@ -456,6 +457,14 @@ class GuardedSession(Replayer):
     ) -> bool:
         if self.phase != "prefix":
             return True  # live continuation: completion order is the new trajectory
+        if not self._in_prefix() and self.fork_at is not None and self.reimpose_order:
+            # The fork point belongs to the call recorded there; concurrent calls recorded
+            # later wait for it, so the intervention targets the intended event.
+            target = self.recorded[self.fork_at]
+            if self._is_turn_of(target, event_type, name, call_id, args):
+                return True
+            later = self.recorded[self.fork_at + 1:]
+            return not any(self._is_turn_of(e, event_type, name, call_id, args) for e in later)
         return super()._turn_ready(event_type, name, call_id, args)
 
     def _executes_llm(self) -> bool:
@@ -614,8 +623,14 @@ class GuardedSession(Replayer):
         if self.phase == "prefix":
             return self._fork_point_tool(spec, arguments), None
         pending, self._pending = self._pending, None
-        if pending is None:  # pragma: no cover - _state_before always runs first
-            raise RuntimeError("tool outcome without a guard decision")
+        if pending is None:
+            # A concurrent call issued before the fork point (its TOOL_CALL is in the replayed
+            # prefix) completes after it: it already happened in the source run, so its
+            # recorded result is served whatever its effect class.
+            inflight = self._inflight_result(spec, arguments)
+            if inflight is None:  # pragma: no cover - _state_before always runs first
+                raise RuntimeError("tool outcome without a guard decision")
+            return inflight, None
         key = tool_key(spec, arguments)
         if self._fault_budget[key] > 0 and pending.match is not None:
             self._fault_budget[key] -= 1
@@ -676,6 +691,30 @@ class GuardedSession(Replayer):
                 (spec, dict(arguments), value, pending.compensator, call_hash)
             )
         return payload, raised
+
+    def _inflight_result(
+        self, spec: ToolSpec, arguments: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        if self.fork_at is None:
+            return None
+        want = normalized(dict(arguments))
+        prefix = self.recorded[: self.fork_at]
+        started = {
+            e["actor"]["call_id"] for e in prefix
+            if e["event_type"] == EventType.TOOL_CALL.value and e["actor"]["name"] == spec.name
+            and isinstance(e["payload"], Mapping) and e["payload"].get("args") == want
+        }
+        started -= {e["actor"]["call_id"] for e in prefix
+                    if e["event_type"] == EventType.TOOL_RESULT.value}
+        started -= self._inflight_served
+        for e in self.recorded[self.fork_at + 1:]:
+            cid = e["actor"].get("call_id")
+            if e["event_type"] == EventType.TOOL_RESULT.value and cid in started:
+                self._inflight_served.add(cid)
+                self._note(spec, spec.effect, Action.SERVE_RECORDED.value,
+                           "in flight at the fork point")
+                return copy.deepcopy(dict(e["payload"]))
+        return None
 
     def _fork_point_tool(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> dict[str, Any]:
         assert self.fork_at is not None
