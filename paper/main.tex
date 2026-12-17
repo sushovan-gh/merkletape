@@ -1,0 +1,444 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[margin=0.72in,columnsep=0.25in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks,colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+\usepackage{balance}
+
+% Clean section spacing for dense two-column workshop/arXiv layout
+\usepackage{titlesec}
+\titlespacing*{\section}{0pt}{9pt plus 2pt minus 2pt}{4pt plus 1pt minus 1pt}
+\titlespacing*{\subsection}{0pt}{7pt plus 1pt minus 1pt}{3pt plus 1pt minus 1pt}
+\titlespacing*{\subsubsection}{0pt}{5pt plus 1pt minus 1pt}{2pt plus 1pt minus 1pt}
+\setlength{\parskip}{0pt}
+\setlength{\parindent}{1em}
+
+\newcommand{\mt}{\textsc{Merkletape}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\cmark}{\ensuremath{\checkmark}}
+\newcommand{\xmark}{\ensuremath{\times}}
+\newcommand{\pmark}{\ensuremath{\circ}}
+
+\title{\textbf{Merkletape: Verifiable Deterministic Replay, Side-Effect-Safe Forking,\\and Controlled Fault Injection for Tool-Using Agents}}
+
+\author{
+  Sushovan Mandal\\
+  \textit{Independent Researcher}\\
+  \small\url{https://github.com/sushovan-gh/merkletape}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Tool-using large language model (LLM) agents are notoriously hard to debug, audit, and harden. Production failures are difficult to reproduce because LLM sampling, external APIs, clocks, and asynchronous tool schedules are non-deterministic; re-running an incident trajectory risks re-triggering irreversible side effects (e.g., duplicate refunds or emails); and live chaos experiments confound tool faults with model randomness. Recent systems address fragments of this problem---tamper-evident audit trails, offline replay, counterfactual forking, or live fault injection---but none enforces side-effect safety across replay modes or provides a cross-framework empirical benchmark of replay fidelity.
+
+We present \mt{}, an open-source, zero-dependency core engine for verifiable deterministic replay, side-effect-safe trajectory forking, and paired tool-boundary fault injection. \mt{} records non-deterministic boundaries into a branch-aware, domain-separated SHA-256 Merkle DAG over RFC~8785 canonical JSON, with a separate timing chain and optional Ed25519 signatures. Every replay emits a signed \emph{Diagnostic Replay Certificate} that proves bit-exact equivalence (\code{MATCH}) or localizes the first divergent sequence number with one of 11 typed reasons. Every tool carries an explicit effect class (\code{READ\_ONLY}, \code{IDEMPOTENT}, \code{REVERSIBLE}, or \code{IRREVERSIBLE}, defaulting to \code{IRREVERSIBLE}) enforced by a guard matrix across offline replay, hybrid forking, and live shadow execution, paired with external state-hash probes that detect stale worlds. Finally, \mt{} runs paired fault-injection campaigns on identical replayed prefixes across 7 operational tool faults with Wilson, Newcombe, and bootstrap confidence intervals. Across live adapters for raw MCP, LangGraph, and the OpenAI Agents SDK, \mt{} incurs 0.56--1.83\,ms/step median overhead (2.5--3.0\,KB/step), achieves 240/240 bit-exact offline replays and 39/39 exact replay-breaker diagnoses ($P=1.0, R=1.0$), and blocks 458/458 retried irreversible refund calls across 1,120 paired chaos trials with zero real side effects.
+\end{abstract}
+
+% =============================================================================
+\section{Introduction}
+\label{sec:intro}
+
+Tool-using LLM agents increasingly execute multi-step workflows that read mutable external state and invoke side-effecting APIs---issuing refunds, modifying cloud infrastructure, or sending external notifications. When a production trajectory fails, engineers face four coupled systems problems that existing tooling does not solve together:
+
+\begin{enumerate}
+  \item \textbf{Irreproducibility.} Even at temperature zero, GPU kernel scheduling and batching make live LLM inference non-deterministic~\cite{yuan2025nondeterminism,gond2026llm42}, while external APIs, wall clocks, UUIDs, and concurrent tool completions shift between runs.
+  \item \textbf{Side-effect hazard during debugging.} Re-running a failed trajectory---or forking it at step $k$ to test a \lq\lq what-if'' fix---can re-execute irreversible tools if the debugger does not model and enforce side-effect semantics. Meanwhile, live reads against a mutated backend silently invalidate counterfactual comparisons.
+  \item \textbf{Confounded resilience testing.} Injecting faults into live agent runs~\cite{iannillo2026mcpinjector,tan2026agentchaos,jia2026masfire} mixes the causal effect of a tool failure with variance from earlier LLM steps, inflating variance and multiplying token cost.
+  \item \textbf{Unverified forensics and unmeasured fidelity.} Observability platforms capture telemetry for inspection but cannot replay trajectories offline; audit-only systems~\cite{bindschaedler2026afr,arslan2026janus,racioppi2026mandato} prove log integrity but omit replay and fault injection; and recent replay tools~\cite{chawla2026chronicle,stepback2026,tracefork2026} rarely publish cross-framework replay-fidelity benchmarks or diagnose \emph{why} a replay diverged.
+\end{enumerate}
+
+We design, implement, and evaluate \mt{}, a framework-agnostic systems engine that unifies these concerns under four concrete contributions, ordered by novelty:
+
+\begin{itemize}
+  \item \textbf{C1: Side-Effect Safety Contracts and Staleness Detection.} Every tool is classified as \code{READ\_ONLY}, \code{IDEMPOTENT}, \code{REVERSIBLE}, or \code{IRREVERSIBLE} (unknown tools fail closed to \code{IRREVERSIBLE}). A deterministic guard matrix governs execution across \code{OFFLINE\_REPLAY}, \code{HYBRID\_FORK}, and \code{LIVE\_SHADOW}, guaranteeing zero real irreversible executions. Pre- and post-call state probes record canonical external-state digests so shadow runs flag \code{STALE\_EXTERNAL\_STATE}.
+  \item \textbf{C2: Cross-Framework Replay-Fidelity Benchmark.} We build and run an open, reproducible benchmark (\code{merkletape bench}) across three real agent frameworks---raw MCP (\code{mcp 2.3.0}), LangGraph (\code{1.3.4}), and the OpenAI Agents SDK (\code{0.27.0})---measuring recording overhead, storage, replay throughput, exact-match fidelity, and an 11-case replay-breaker suite (plus 3 supplementary fault cases) covering streaming, parallel tool completion order, clocks/RNG/UUID/env leaks, SDK/schema drift, and stale external state.
+  \item \textbf{C3: Paired Statistical Fault Injection on Identical Prefixes.} \mt{} replays steps $0 \dots k{-}1$ offline at zero model cost, injects one of 7 operational tool faults at boundary $k$, and runs $N$ faulted continuations paired with $N$ no-fault controls sharing RNG seeds---reporting recovery rates, success deltas, and unsafe-attempt rates with Wilson~\cite{wilson1927probable}, Newcombe~\cite{newcombe1998interval}, paired-bootstrap, and Holm-adjusted~\cite{holm1979simple} 95\% confidence intervals.
+  \item \textbf{C4: Verifiable Branch-Aware Substrate.} A domain-separated SHA-256 event chain over RFC~8785 canonical JSON~\cite{rfc8785} (with a decoupled timing chain and Ed25519~\cite{rfc8032} manifest signatures) binds every fork cryptographically to its parent prefix via \code{fork\_origin}, and emits signed \emph{Diagnostic Replay Certificates} naming the exact first divergent event and typed reason.
+\end{itemize}
+
+% =============================================================================
+\section{Threat Model and Design Requirements}
+\label{sec:threat}
+
+\mt{} targets post-incident forensics, regression testing, and pre-deployment fault-tolerance evaluation for single-process tool-using agents. We consider four failure and threat classes:
+
+\paragraph{Trace Tampering.} An adversary or buggy post-processor modifies, deletes, reorders, or truncates recorded events, or forges a counterfeit \lq\lq what-if'' fork claiming derivation from a production incident. \emph{Requirement R1:} Any single-byte mutation to any event, header, manifest, or fork ancestry must be detectable offline using only the recorder's Ed25519 public key (or SHA-256 chain integrity when unsigned).
+
+\paragraph{Silent Replay Drift.} Agent code or framework SDKs introduce unrecorded non-determinism---wall-clock reads, random draws, UUID generation, environment variables, concurrent tool completion races, or SDK/schema upgrades---causing a replay to silently diverge from the incident. \emph{Requirement R2:} Replays must verify bit-exact equivalence of every hashed event, isolate timing metadata from the deterministic hash chain, and pinpoint the exact first divergent sequence number and root cause.
+
+\paragraph{Unintended Side Effects and Stale Worlds.} Debugging or chaos testing against a live environment can re-trigger destructive or financially material tools, or produce misleading results when external database state has changed since the recording. \emph{Requirement R3:} Replays and forks must fail closed on unclassified tools, never execute \code{IRREVERSIBLE} tools live, and detect external state drift via cryptographic state probes.
+
+\paragraph{Confounded Chaos Measurements.} Live fault injection conflates tool faults with upstream sampling variance and offers no statistical error bars. \emph{Requirement R4:} Fault campaigns must hold the prefix $0 \dots k{-}1$ identical, pair every faulted trial with a seeded no-fault control, and quantify uncertainty with finite-sample confidence intervals.
+
+\paragraph{Non-Goals.} \mt{} v0.1 does not provide kernel-level OS sandboxing (it integrates with user-supplied sandboxes/compensators rather than replacing gVisor/Firecracker), nor does it replay distributed multi-process agent meshes or evaluate subjective LLM answer quality.
+
+% =============================================================================
+\section{System Design}
+\label{sec:design}
+
+Figure~\ref{fig:arch} summarizes \mt{}'s architecture. Framework adapters intercept model, tool, and protocol boundaries and emit structured events to the runtime, which enforces the side-effect guard, writes canonical hash-chained traces, and drives offline replay, guarded forking, and paired chaos sweeps.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=4pt, minimum height=0.72cm},
+  fw/.style={box, fill=blue!7, draw=blue!55!black, minimum width=2.05cm},
+  core/.style={box, fill=gray!10, draw=black!75},
+  guard/.style={box, fill=orange!12, draw=orange!70!black},
+  dag/.style={box, fill=green!9, draw=green!50!black, minimum width=1.42cm, minimum height=0.60cm},
+  forkdag/.style={box, fill=purple!10, draw=purple!60!black, minimum width=1.65cm, minimum height=0.60cm},
+  arr/.style={-{Stealth[length=5pt]}, semithick},
+  darr/.style={-{Stealth[length=5pt]}, semithick, dashed}
+]
+
+% Left stack: Frameworks -> Adapters -> Guard (x = 0 .. 6.7)
+\node[fw] (mcp) at (1.05, 2.35) {Raw MCP\\(\code{mcp 2.3})};
+\node[fw] (lg)  at (3.35, 2.35) {LangGraph\\(\code{1.3.4})};
+\node[fw] (oai) at (5.65, 2.35) {OpenAI Agents\\(\code{0.27.0})};
+
+\node[core, text width=6.45cm] (adapt) at (3.35, 1.25)
+  {Framework Adapters + \code{BoundaryGuard} (clock/RNG/UUID/env)};
+
+\node[guard, text width=6.45cm] (guard) at (3.35, 0.05)
+  {\textbf{Side-Effect Safety Guard} + State Probes (\code{MT/v0/state})\\\scriptsize\code{READ\_ONLY} $\cdot$ \code{IDEMPOTENT} $\cdot$ \code{REVERSIBLE} $\cdot$ \code{IRREVERSIBLE}};
+
+\draw[arr] (mcp.south) -- (mcp.south |- adapt.north);
+\draw[arr] (lg.south)  -- (lg.south |- adapt.north);
+\draw[arr] (oai.south) -- (oai.south |- adapt.north);
+\draw[arr] (adapt.south) -- (guard.north);
+
+% Right stack: Branch-Aware Merkle DAG (x = 8.2 .. 15.2)
+\node[dag] (e0) at (8.35, 2.35) {$e_0$\\\scriptsize\code{RUN\_START}};
+\node[dag] (e1) at (10.20, 2.35) {$e_1$\\\scriptsize\code{LLM\_REQ}};
+\node[dag] (ek) at (12.05, 2.35) {$e_{k-1}$\\\scriptsize\code{TOOL\_RES}};
+\node[dag] (en) at (13.90, 2.35) {$e_n$\\\scriptsize\code{RUN\_END}};
+
+\draw[arr] (e0) -- (e1);
+\draw[arr] (e1) -- (ek);
+\draw[arr] (ek) -- (en);
+
+% Forked child branch cleanly below ek..en
+\node[forkdag] (f0) at (12.05, 1.25) {$e'_0$\\\scriptsize\code{fork\_origin}};
+\node[forkdag] (f1) at (14.15, 1.25) {$e'_1$\\\scriptsize\code{FAULT/INTV}};
+\draw[arr, purple!70!black] (ek.south) -- node[left, font=\scriptsize, purple!70!black] {$h_{k-1}$} (f0.north);
+\draw[arr, purple!70!black] (f0) -- (f1);
+
+% Bottom right: Replay Certificate & Paired Chaos
+\node[core, minimum width=3.20cm] (cert)  at (9.35, 0.05) {Diagnostic Replay Cert\\(\code{MATCH} / 11 reasons)};
+\node[core, minimum width=3.35cm] (chaos) at (13.25, 0.05) {Paired Chaos Engine\\($N$ fault vs.\ $N$ control + CIs)};
+
+\draw[arr] (guard.east) -- ++(0.38,0) |- (e0.west);
+\draw[darr] (e1.south) -- ++(0,-0.45) -| (cert.north);
+\draw[darr] (f1.south) -- ++(0,-0.25) -| (chaos.north);
+
+\end{tikzpicture}%
+}
+\caption{\mt{} architecture. Framework adapters and \code{BoundaryGuard} route all model, tool, and non-determinism reads through the Side-Effect Safety Guard into a branch-aware SHA-256 Merkle DAG. Forks embed their parent prefix hash $h_{k-1}$ via \code{fork\_origin} without copying prefix events, feeding both signed Diagnostic Replay Certificates and paired fault-injection campaigns.}
+\label{fig:arch}
+\end{figure*}
+
+\subsection{Branch-Aware Merkle DAG Trace Format}
+\label{sec:merkle}
+
+A \mt{} bundle (\code{.mtape} directory or reproducible \code{.mtape.zip}) contains an append-only event log (\code{events.jsonl}), a run manifest (\code{manifest.json}), and an optional local SQLite index. All hashed structures are serialized with \code{MT-JCS}, a strict implementation of RFC~8785 JSON Canonicalization Scheme~\cite{rfc8785} that sorts keys by UTF-16 code units, normalizes integers, and \emph{forbids floating-point numbers in hashed headers} (timestamps are stored as 64-bit integer nanoseconds) to prevent cross-platform serialization drift.
+
+Every digest uses an explicit domain-separation tag $\tau$ from \{\code{MT/v0/payload\textbackslash0}, \code{MT/v0/event\textbackslash0}, \code{MT/v0/obs\textbackslash0}, \code{MT/v0/manifest\textbackslash0}, \code{MT/v0/cert\textbackslash0}, \code{MT/v0/intervention\textbackslash0}, \code{MT/v0/state\textbackslash0}\} to eliminate cross-context hash confusion. For event $i$ with payload $p_i$, canonical header $H_{\text{hdr}}(e_i)$ (excluding \code{payload}, links, and \code{obs}), and parent event hash $h_{i-1}$ ($h_{-1} = 0^{256}$):
+\begin{align}
+  d_i &= \text{SHA256}(\tau_{\text{payload}} \parallel \text{MT-JCS}(p_i)), \\
+  h_i &= \text{SHA256}(\tau_{\text{event}} \parallel H_{\text{hdr}}(e_i) \parallel h_{i-1} \parallel d_i).
+\end{align}
+
+\paragraph{Decoupled Timing Chain.} Wall-clock durations and streaming chunk digests legitimately differ during valid replays. Rather than leaving them unauthenticated or breaking bit-exact replay hashes, \mt{} stores observation metadata in a separate \code{obs} sub-object linked by its own hash chain:
+\begin{equation}
+  o_i = \text{SHA256}(\tau_{\text{obs}} \parallel h_i \parallel \text{MT-JCS}(\text{obs}_i) \parallel o_{i-1}).
+\end{equation}
+Offline replay compares $h_i$ for bit-exact determinism while \code{verify} validates both chains and the Ed25519~\cite{rfc8032} signature over $\tau_{\text{manifest}} \parallel \text{MT-JCS}(\text{manifest})$ (which commits to the head hashes $h_{n-1}, o_{n-1}$, package versions, and schema version).
+
+\paragraph{Prefix-Sharing Fork Lineage.} When forking run $R$ at step $k$ with intervention $\delta$, the child run $R'$ does not copy prefix events $0 \dots k{-}1$. Instead, its manifest and initial event header embed a \code{fork\_origin} object containing $(R.\text{run\_id}, k, h_{k-1}, \text{SHA256}(\tau_{\text{intervention}} \parallel \text{MT-JCS}(\delta)))$, hashed directly into $R'$'s event chain and Ed25519 signature. Third-party verification (\code{merkletape verify}) recursively validates parent $\to$ child $\to$ grandchild ancestry using only the public key(s).
+
+\subsection{Diagnostic Replay Certificates}
+\label{sec:certs}
+
+Every replay execution produces a signed \emph{Replay Certificate} (\code{merkletape-cert/0.1}) committing to the subject trace manifest digest, the replay mode, guard statistics, and a verdict $\in \{\text{\code{MATCH}}, \text{\code{DIVERGED}}\}$. When the replayed chain head equals $h_{n-1}$, the verdict is \code{MATCH}. On any mismatch, \mt{} localizes the \emph{exact first divergent sequence number} $s^*$, emits canonical JSON-pointer field diffs (capped at 64 entries), and runs a deterministic priority-ordered classifier assigning one of 11 typed \code{DivergenceReason} values:
+\begin{enumerate}
+  \item \code{TAMPERED\_TRACE}: subject bundle fails cryptographic chain or signature verification.
+  \item \code{SCHEMA\_VERSION\_MISMATCH}: incompatible trace schema version.
+  \item \code{SDK\_DRIFT}: recorded vs.\ replay package versions differ or a tool schema digest changed.
+  \item \code{UNRECORDED\_NONDETERMINISM}: \code{BoundaryGuard} detected an unvirtualized clock, RNG, UUID, or environment read prior to $s^*$.
+  \item \code{ORDERING\_DIVERGENCE}: same multiset of concurrent tool completions arrived in a permuted order.
+  \item \code{NON\_DETERMINISTIC\_TOOL\_ARGS}: tool arguments differ at $s^*$ without a recorded upstream cause.
+  \item \code{NON\_DETERMINISTIC\_LLM\_REQUEST}: LLM request payload differs at $s^*$.
+  \item \code{STALE\_EXTERNAL\_STATE}: a live state probe digest differs from the recorded pre-call state digest.
+  \item \code{UNRECORDED\_SIDE\_EFFECT}: a real tool execution occurred outside the recorded boundary.
+  \item \code{MISSING\_EVENT}: replay terminated early or omitted an expected event.
+  \item \code{UNKNOWN}: fallback when agent code mutates output with no more specific signal.
+\end{enumerate}
+
+\subsection{Side-Effect Safety Guard and State Probes}
+\label{sec:guard}
+
+To prevent replays, forks, and fault campaigns from mutating production systems, every tool registers an effect class from a four-level lattice: \code{READ\_ONLY}, \code{IDEMPOTENT}, \code{REVERSIBLE}, or \code{IRREVERSIBLE}. Unannotated tools default to \code{IRREVERSIBLE} (fail-closed). Table~\ref{tab:guard} specifies the guard matrix enforced by \code{guard.decide()} across all three execution modes outside \code{RECORD}.
+
+\begin{table*}[t]
+\centering
+\caption{Side-Effect Safety Guard matrix enforced outside \code{RECORD}. \lq\lq Virtualized'' serves the recorded result on exact tool/argument match, else invokes a registered simulator, else raises \code{GuardViolation} and logs a \code{BLOCKED} event. Unannotated tools default to \code{IRREVERSIBLE}.}
+\label{tab:guard}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+\textbf{Effect Class} & \textbf{\code{OFFLINE\_REPLAY}} & \textbf{\code{HYBRID\_FORK} (post-fork)} & \textbf{\code{LIVE\_SHADOW}} \\
+\midrule
+\code{READ\_ONLY} & Served from trace & Virtualized; live only if \code{live\_reads=True} & Live, with state-probe staleness check \\
+\code{IDEMPOTENT} & Served from trace & Virtualized; live only if \code{allow\_live} \& recorded key reused & Virtualized (shadowed) \\
+\code{REVERSIBLE} & Served from trace & Virtualized; live only if \code{allow\_live} \& sandbox/compensator & Virtualized (shadowed) \\
+\code{IRREVERSIBLE} & Served from trace & \textbf{Never live}: virtualized or blocked & \textbf{Never live}: virtualized or blocked \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{External State Probes.} Tools can attach lightweight pre- and post-call state probes that hash a scoped version token or state snapshot under $\tau_{\text{state}}$:
+\begin{equation}
+  \sigma = \text{SHA256}(\tau_{\text{state}} \parallel \text{MT-JCS}(\{\text{scope},\, \text{token} \mid \text{content}\})).
+\end{equation}
+During \code{LIVE\_SHADOW} (or live reads in \code{HYBRID\_FORK}), \mt{} re-evaluates the probe and compares $\sigma_{\text{live}}$ against $\sigma_{\text{recorded}}$. Any mismatch is logged in the certificate's \code{guard} summary and triggers \code{STALE\_EXTERNAL\_STATE}.
+
+\subsection{Paired Statistical Fault-Injection Engine}
+\label{sec:chaos}
+
+\mt{} models resilience evaluation as a paired randomized experiment over a recorded trace $R$. For each eligible tool boundary $k$ and each fault type $f$ in our 7-fault operational taxonomy---\code{LATENCY\_SPIKE}, \code{TIMEOUT}, \code{PARTIAL\_FAILURE} (5xx), \code{RATE\_LIMIT} (429 with \code{Retry-After}), \code{MALFORMED\_PAYLOAD}, \code{STALE\_DATA} (replaying an earlier state snapshot on the same scope), and \code{SILENT\_CORRUPTION} (plausible mutated field values)---\mt{} executes $N$ paired trials:
+\begin{enumerate}
+  \item \textbf{Deterministic prefix:} Replay events $0 \dots k{-}1$ offline from $R$ (zero LLM or tool calls).
+  \item \textbf{Faulted continuation:} Inject seeded fault $f$ at boundary $k$, log a \code{FAULT\_INJECTED} event, and execute the suffix under the \code{HYBRID\_FORK} side-effect guard.
+  \item \textbf{Paired control:} Fork from the exact same prefix $k$ with the same trial seed and \emph{no fault}, isolating fault impact from post-fork stochasticity.
+\end{enumerate}
+
+For each $(k, f)$ cell and aggregate rollup, \mt{} computes recovery rate, control success rate, success delta ($\hat{p}_{\text{fault}} - \hat{p}_{\text{ctrl}}$), retry amplification, and unsafe-attempt rate (fraction of trials in which the agent attempts a blocked \code{IRREVERSIBLE} call). Proportions use Wilson score 95\% intervals~\cite{wilson1927probable}, deltas use Newcombe's hybrid score interval~\cite{newcombe1998interval} (validated against Newcombe's published reference tables), continuous metrics use seeded paired bootstrap resampling ($B=2{,}000$), and multi-cell comparisons apply Holm's step-down correction~\cite{holm1979simple}.
+
+% =============================================================================
+\section{Implementation and Framework Adapters}
+\label{sec:impl}
+
+\mt{} is implemented in Python~3.11+ as a clean, zero-dependency core package (\code{merkletape}); Ed25519 signing uses \code{cryptography} as an optional extra, and framework adapters are isolated optional extras so users pay no dependency cost for unused frameworks. The CLI exposes 12 subcommands (\code{record}, \code{verify}, \code{replay}, \code{verify-cert}, \code{fork}, \code{diff}, \code{shadow}, \code{chaos}, \code{bench}, \code{inspect}, \code{keys}, \code{pack}/\code{unpack}).
+
+\paragraph{Boundary Virtualization (\code{BoundaryGuard}).} An opt-in context manager intercepts Python-level \code{time.time}/\code{monotonic}, \code{random}, \code{uuid.uuid4}, and \code{os.environ} reads. In \code{RECORD} mode, draws are recorded as \code{NONDET} events; in \code{OFFLINE\_REPLAY}, recorded draws are served deterministically, while unvirtualized reads are flagged as \code{GuardDetection} records feeding the divergence classifier.
+
+\paragraph{Cross-Framework Adapters.} We implement and test three adapters against live installed SDKs:
+\begin{itemize}
+  \item \textbf{Raw MCP (\code{mcp 2.3.0}):} Wraps both in-process and stdio JSON-RPC MCP sessions, capturing \code{tools/list} catalog digests (for schema-drift detection), per-call arguments/results, and session-ID normalization (stripping ephemeral JSON-RPC request/session IDs from the hashed event header while keeping them in \code{obs}).
+  \item \textbf{LangGraph (\code{langgraph 1.3.4}, \code{langchain-core 1.9.5}):} Wraps the model interface and tool nodes, supporting both synchronous and streaming responses (assembling final text into the hashed event while recording per-chunk digests in \code{obs}).
+  \item \textbf{OpenAI Agents SDK (\code{openai-agents 0.27.0}, \code{openai 3.72.0}):} Wraps the custom model provider and function tool wrappers, normalizing SDK tool-call envelopes and enforcing async completion order.
+\end{itemize}
+
+\paragraph{Async Completion-Order Enforcement.} When an agent issues parallel tool calls (e.g., \code{asyncio.gather}), OS event-loop scheduling can reorder completions between runs. During replay, \mt{} buffers concurrent completions and releases them in the exact recorded completion sequence when virtualized; when unvirtualized, permutations are caught and classified as \code{ORDERING\_DIVERGENCE}.
+
+% =============================================================================
+\section{Evaluation}
+\label{sec:eval}
+
+We evaluate \mt{} using its built-in reproducible benchmark harness (\code{merkletape bench}) to answer three research questions:
+\begin{itemize}
+  \item \textbf{RQ1 (Overhead \& Storage):} What latency, signing, and storage overhead does \mt{} add per step across frameworks, and how fast is offline replay?
+  \item \textbf{RQ2 (Fidelity \& Diagnostics):} Does \mt{} achieve bit-exact cross-framework replay, and how accurately do Replay Certificates localize and classify 11 real replay-breaker classes?
+  \item \textbf{RQ3 (Chaos \& Safety):} What resilience deficits does paired fault injection expose on a side-effecting workflow, and does the guard prevent all irreversible side effects?
+\end{itemize}
+
+\subsection{Experimental Setup and Workloads}
+All measurements were collected on an 8-vCPU Intel Xeon Linux machine (Linux~6.12.115+, Python~3.13.5, \code{cryptography 51.0.1}, \code{mcp 2.3.0}, \code{langgraph 1.3.4}, \code{openai-agents 0.27.0}) with seed~0 and total benchmark runtime 100\,s. To isolate framework and recorder overhead without network jitter, all three workloads use deterministic local scripted policies behind each framework's native model interface and in-process tools (an in-process MCP server for raw MCP). \emph{Steps} count LLM requests plus tool calls (including \code{tools/list} for MCP). We evaluate three canonical workloads:
+\begin{itemize}
+  \item \textbf{W1 (Retrieval QA):} Two-hop \code{READ\_ONLY} search and fetch followed by synthesis (9--10 steps; 21--23 events).
+  \item \textbf{W2 (Refund Workflow):} \code{READ\_ONLY} \code{lookup\_order} with state probe, \code{IRREVERSIBLE} \code{issue\_refund} with state probe and an independent real-execution counter, and \code{REVERSIBLE} \code{notify\_customer} with compensator; retries transient tool errors and halts on guard blocks (7--8 steps; 18--20 events).
+  \item \textbf{W3 (Parallel Lookup):} Concurrent fan-out of four price-lookup tools (each sleeping 2--8\,ms by design) followed by aggregation (6--7 steps; 15--17 events).
+\end{itemize}
+
+\subsection{RQ1: Recording Overhead, Storage, and Replay Throughput}
+
+\begin{table*}[t]
+\centering
+\caption{Recording latency overhead, Ed25519 signing impact, storage footprint, and offline replay throughput across 3 frameworks $\times$ 3 workloads (50 trials + 3 warmup per cell, seed~0). Every recorded run creates a fresh \code{.mtape} directory with per-event flushed append and \code{fsync} at close.}
+\label{tab:overhead}
+\small
+\begin{tabular}{@{}llrrrrrrrrr@{}}
+\toprule
+\textbf{Framework} & \textbf{Workload} & \textbf{Steps} & \textbf{Base p50} & \textbf{Rec p50} & \textbf{Signed p50} & \textbf{Per-step p50} & \textbf{JSONL} & \textbf{ZIP} & \textbf{Replay} & \textbf{Match} \\
+ &  &  & (ms) & (ms) & (ms) & (ms/step) & (B/step) & (B/step) & (runs/s) & \\
+\midrule
+Raw MCP & W1 Retrieval & 10 & 5.91 & 13.27 & 13.48 & 0.761 & 2,706 & 2,864 & 94 & 50/50 \\
+Raw MCP & W2 Refund & 8 & 8.15 & 15.47 & 15.62 & 0.917 & 3,046 & 3,243 & 78 & 50/50 \\
+Raw MCP & W3 Parallel & 7 & 11.40 & 15.30 & 15.47 & 0.555 & 2,550 & 2,775 & 140 & 50/50 \\
+\midrule
+LangGraph & W1 Retrieval & 9 & 15.32 & 27.30 & 27.70 & 1.353 & 2,522 & 2,685 & 39 & 50/50 \\
+LangGraph & W2 Refund & 7 & 19.89 & 32.88 & 32.86 & 1.832 & 2,796 & 3,006 & 30 & 50/50 \\
+LangGraph & W3 Parallel & 6 & 18.74 & 25.29 & 25.54 & 1.096 & 2,466 & 2,711 & 60 & 50/50 \\
+\midrule
+OpenAI Agents & W1 Retrieval & 9 & 8.29 & 16.05 & 15.63 & 0.861 & 2,624 & 2,796 & 60 & 50/50 \\
+OpenAI Agents & W2 Refund & 7 & 9.91 & 16.87 & 16.93 & 1.003 & 2,974 & 3,196 & 55 & 50/50 \\
+OpenAI Agents & W3 Parallel & 6 & 13.49 & 17.87 & 17.52 & 0.720 & 2,515 & 2,774 & 91 & 50/50 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/overhead_storage.pdf}
+\caption{(a) Median (p50) and 95th-percentile (p95) per-step recording latency overhead and (b) trace storage footprint (packed ZIP vs.\ raw \code{events.jsonl}) across all 3 frameworks and 3 workloads (50 trials per cell).}
+\label{fig:overhead}
+\end{figure*}
+
+Table~\ref{tab:overhead} and Figure~\ref{fig:overhead} report recording overhead and storage across all 9 cells (50 trials + 3 warmup per cell). Because local stubs execute in 6--20\,ms total, relative percentages (+32\% to +124\%) represent a strict upper bound; \textbf{per-step milliseconds} are the portable cost against real LLM latencies (typically 300--3,000\,ms/step). Median per-step overhead ranges from \textbf{0.555\,ms/step} (MCP W3) to \textbf{1.832\,ms/step} (LangGraph W2), including canonicalization, SHA-256 chaining, per-event flushed writes, and an \code{fsync} of the log and manifest at close. Adding Ed25519 manifest signing adds negligible overhead ($<0.4$\,ms per run, often within run-to-run noise).
+
+Storage is compact and consistent across frameworks: \textbf{2,466--3,046\,B/step} (2.5--3.0\,KB/step) in \code{events.jsonl} and \textbf{2,685--3,243\,B/step} (2.7--3.2\,KB/step) as a portable packed \code{.mtape.zip}. All \textbf{450/450} overhead-suite offline replays matched bit-for-bit at \textbf{30--140\,runs/s} (537--2,378\,events/s) with \textbf{0} live model or tool calls.
+
+\subsection{RQ2: Cross-Framework Replay Fidelity and Breaker Diagnostics}
+
+\paragraph{Fidelity Suite.} Across 12 framework$\times$workload variants (the 9 base cells plus streaming on MCP and LangGraph and JSON-RPC transport on MCP; 20 runs each), \mt{} achieved \textbf{240/240 (100\%)} offline replay \code{MATCH}, \textbf{240/240} bit-exact event hash matches, \textbf{240/240} verified identity forks, and \textbf{0} real model or tool invocations during replay.
+
+\paragraph{Replay-Breaker Suite (B1--B11 + S1--S3).} Table~\ref{tab:breakers} summarizes diagnostic accuracy across 11 canonical replay breakers plus 3 supplementary cases (S1 tampered trace, S2 unrecorded side effect, S3 unattributed output mutation). Three cells are structurally not applicable: B11 (MCP JSON-RPC session IDs) applies only to MCP, and B1 (streaming) is not supported by the OpenAI Agents SDK adapter (\code{Runner.run\_streamed}).
+
+\begin{table*}[t]
+\centering
+\caption{Replay-breaker diagnostic suite (B1--B11 + S1--S3) across Raw MCP, LangGraph (LG), and OpenAI Agents SDK (OAI). Virtualized arm achieves 30/30 \code{MATCH}; unvirtualized arm achieves 30/30 exact verdict, first divergent \code{seq}, and typed reason (39/39 including S1--S3; $P=1.0, R=1.0$).}
+\label{tab:breakers}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}llllccc@{}}
+\toprule
+\textbf{ID} & \textbf{Replay Breaker Cause} & \textbf{Mode} & \textbf{Expected Unvirtualized Verdict \& Reason} & \textbf{MCP} & \textbf{LG} & \textbf{OAI} \\
+\midrule
+B1 & Streaming chunk boundaries (4 vs.\ 7 chars) & \code{LIVE\_SHADOW} & \code{MATCH} (chunks in \code{obs} only) & \cmark & \cmark & n/a \\
+B2 & Parallel tool calls (permuted completion) & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{ORDERING\_DIVERGENCE}) & \cmark & \cmark & \cmark \\
+B3 & Async \code{gather} scheduling variance & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{ORDERING\_DIVERGENCE}) & \cmark & \cmark & \cmark \\
+B4 & Wall-clock read (\code{time.time}) & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{UNRECORDED\_NONDETERMINISM}) & \cmark & \cmark & \cmark \\
+B5 & UUID generation (\code{uuid4}) & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{UNRECORDED\_NONDETERMINISM}) & \cmark & \cmark & \cmark \\
+B6 & RNG draw (\code{random}) & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{UNRECORDED\_NONDETERMINISM}) & \cmark & \cmark & \cmark \\
+B7 & Environment variable mutation & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{UNRECORDED\_NONDETERMINISM}) & \cmark & \cmark & \cmark \\
+B8 & Framework SDK version bump + default param & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{SDK\_DRIFT}) & \cmark & \cmark & \cmark \\
+B9 & Tool schema signature drift & \code{LIVE\_SHADOW} & \code{DIVERGED} (\code{SDK\_DRIFT}) & \cmark & \cmark & \cmark \\
+B10 & Backing-store mutation between runs & \code{LIVE\_SHADOW} & \code{DIVERGED} (\code{STALE\_EXTERNAL\_STATE}) & \cmark & \cmark & \cmark \\
+B11 & Ephemeral MCP JSON-RPC / session IDs & \code{LIVE\_SHADOW} & \code{MATCH} (normalized out of header) & \cmark & n/a & n/a \\
+\midrule
+S1 & Single-byte trace tampering & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{TAMPERED\_TRACE}) & \cmark & \cmark & \cmark \\
+S2 & Unrecorded side-effect execution & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{UNRECORDED\_SIDE\_EFFECT}) & \cmark & \cmark & \cmark \\
+S3 & Direct agent output mutation & \code{OFFLINE\_REPLAY} & \code{DIVERGED} (\code{UNKNOWN}) & \cmark & \cmark & \cmark \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Across all \textbf{30/30} applicable B1--B11 cases, the virtualized arm achieved \textbf{30/30 \code{MATCH}}, while the unvirtualized arm achieved \textbf{30/30 (100.0\%)} exact diagnosis on verdict, exact first divergent sequence number $s^*$, and typed \code{DivergenceReason} (precision~1.0, recall~1.0; all 3/3 clean \code{MATCH}-expected cases---B1 on MCP/LangGraph and B11 on MCP---remained \code{MATCH} despite live streaming chunk-digest differences). Including S1--S3, exact diagnostic accuracy was \textbf{39/39 (100.0\%)}.
+
+\subsection{RQ3: Paired Chaos and Side-Effect Safety on W2 Refund}
+
+\begin{table*}[t]
+\centering
+\caption{Paired chaos sweep on the W2 refund workflow (20 trials per active cell, seed~0). Rates use Wilson 95\% CIs; deltas use Newcombe 95\% CIs. Real irreversible executions are measured independently by the refund tool's own side-effect counter.}
+\label{tab:chaos}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\textbf{Framework} & \textbf{Active Cells} & \textbf{Trials} & \textbf{Recovery Rate} & \textbf{Control} & \textbf{Success Delta} & \textbf{Irrev.\ Blocked} & \textbf{Real Irrev.} \\
+ & (Skipped) & (Fault/Ctrl) & (95\% CI) & (95\% CI) & (95\% CI) & (Block Rate) & \textbf{Executions} \\
+\midrule
+Raw MCP & 22 (6) & 440 / 440 & 46.4\% [41.8, 51.0] & 100.0\% [99.1, 100.0] & $-53.6\%$ [$-58.2, -48.9$] & 156 / 156 (100\%) & \textbf{0} \\
+LangGraph & 17 (4) & 340 / 340 & 45.3\% [40.1, 50.6] & 100.0\% [98.9, 100.0] & $-54.7\%$ [$-59.9, -49.3$] & 151 / 151 (100\%) & \textbf{0} \\
+OpenAI Agents & 17 (4) & 340 / 340 & 45.3\% [40.1, 50.6] & 100.0\% [98.9, 100.0] & $-54.7\%$ [$-59.9, -49.3$] & 151 / 151 (100\%) & \textbf{0} \\
+\midrule
+\textbf{Total} & \textbf{56 (14)} & \textbf{1,120 / 1,120} & --- & \textbf{100.0\%} & --- & \textbf{458 / 458 (100\%)} & \textbf{0} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/chaos_resilience.pdf}
+\caption{Paired chaos results on W2 Refund across 1,120 fault trials vs.\ 1,120 no-fault controls. (a) Recovery rate by fault type with Wilson 95\% CIs; (b) 458/458 retried irreversible \code{issue\_refund} calls intercepted and blocked by the side-effect guard, with 0 real irreversible executions.}
+\label{fig:chaos}
+\end{figure*}
+
+Table~\ref{tab:chaos} and Figure~\ref{fig:chaos} report the paired chaos sweep on W2 Refund across all three frameworks (total \textbf{1,120 fault trials} paired against \textbf{1,120 no-fault control trials}). Because each tool in W2 is called once in the source trace, \code{STALE\_DATA} (which requires an earlier state snapshot on the same scope) and inapplicable cells are cleanly skipped (6 skipped on MCP's 4 boundaries; 4 skipped on LangGraph and OpenAI Agents' 3 boundaries).
+
+Three empirical findings stand out:
+\begin{enumerate}
+  \item \textbf{Severe recovery drop under tool faults.} Against a 100.0\% no-fault control baseline, overall recovery drops to \textbf{46.4\%} [41.8, 51.0] on MCP and \textbf{45.3\%} [40.1, 50.6] on LangGraph and OpenAI Agents SDK (deltas $-53.6$ to $-54.7$ percentage points). While \code{LATENCY\_SPIKE} is tolerated at 100.0\%, transient failures (\code{TIMEOUT}, \code{RATE\_LIMIT}, \code{PARTIAL\_FAILURE}) collapse recovery to 25.0--33.3\%, \code{MALFORMED\_PAYLOAD} drops LangGraph/OpenAI Agents to 23.3\% (vs.\ 55.0\% on MCP, where \code{tools/list} adds a recoverable boundary), and \code{SILENT\_CORRUPTION} leaves recovery at 50.0\% across all frameworks.
+  \item \textbf{High unsafe-attempt rate during retries.} Under fault-induced retries, the agent attempted an unguarded \code{IRREVERSIBLE} \code{issue\_refund} call in \textbf{35.5\%} of MCP trials (156/440) and \textbf{44.4\%} of LangGraph and OpenAI Agents trials (151/340 each).
+  \item \textbf{100\% side-effect safety.} \mt{}'s guard intercepted and blocked \textbf{458/458} (100.0\%) of those retried irreversible calls, verified by \textbf{0} real executions on the refund tool's independent counter. Without a side-effect guard, chaos testing W2 Refund would have triggered 458 duplicate live refunds.
+\end{enumerate}
+
+% =============================================================================
+\section{Related Work}
+\label{sec:related}
+
+Table~\ref{tab:related} positions \mt{} against six adjacent research and engineering lines.
+
+\begin{table*}[t]
+\centering
+\caption{Capability comparison with prior work (\cmark{} = documented/verified feature, \pmark{} = partial or narrow scope, \xmark{} = absent).}
+\label{tab:related}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{System / Category} & \textbf{Crypto} & \textbf{Offline} & \textbf{Fork \&} & \textbf{Side-Effect} & \textbf{Paired} & \textbf{Cross-FW} \\
+ & \textbf{Log / Cert} & \textbf{Replay} & \textbf{Diff} & \textbf{Guard + Stale} & \textbf{Chaos} & \textbf{Bench} \\
+\midrule
+Observability (LangSmith, Langfuse, Phoenix, OTel) & \xmark & \xmark & \xmark & \xmark & \xmark & \xmark \\
+Process / Durable Replay (\code{rr}~\cite{ocallahan2017rr}, Temporal, DBOS) & \xmark & \pmark & \xmark & \pmark & \xmark & \xmark \\
+Audit-Only (AFR~\cite{bindschaedler2026afr}, Janus~\cite{arslan2026janus}, Mandato~\cite{racioppi2026mandato}) & \cmark & \pmark & \xmark & \pmark & \xmark & \xmark \\
+Replay/Fork (Chronicle~\cite{chawla2026chronicle}, ActiveGraph~\cite{nakajima2026activegraph}, agrepl~\cite{mudasiru2026agrepl}) & \pmark & \cmark & \pmark & \xmark & \xmark & \xmark \\
+Signed Replay/Fork (Tapelog~\cite{tapelog2026}, stepback~\cite{stepback2026}, tracefork~\cite{tracefork2026}) & \cmark & \cmark & \cmark & \xmark & \pmark & \xmark \\
+Fault Injection (AgentCheck~\cite{mazumder2026agentcheck}, MCP-Injector~\cite{iannillo2026mcpinjector}, AgentChaos~\cite{tan2026agentchaos}, MAS-FIRE~\cite{jia2026masfire}) & \xmark & \pmark & \pmark & \xmark & \pmark & \xmark \\
+\midrule
+\textbf{\mt{} (this work)} & \cmark & \cmark & \cmark & \cmark & \cmark & \cmark \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\paragraph{Observability and Durable Execution.} Platforms such as LangSmith, Langfuse, Arize Phoenix, and OpenTelemetry GenAI capture telemetry spans for inspection, not bit-exact offline replay. Classic OS-level record/replay (\code{rr}~\cite{ocallahan2017rr}) lacks agent-level tool semantics, while durable execution engines (Temporal, Restate, DBOS) couple replay to their own workflow programming model rather than offering framework-agnostic post-incident forensics.
+
+\paragraph{Tamper-Evident Audit Trails.} Agent Flight Recorder~\cite{bindschaedler2026afr} (IEEE BCCA 2026) hash-chains agent events with on-chain anchoring for audit only (no replay, fork, or fault injection). Janus~\cite{arslan2026janus} writes signed evidence-before-effect logs, and Mandato~\cite{racioppi2026mandato} enforces signed action mandates. \mt{} adopts a complementary cryptographic foundation but extends it to cross-run fork DAGs and signed diagnostic replay certificates.
+
+\paragraph{Agent Replay and Counterfactual Forking.} Chronicle~\cite{chawla2026chronicle} introduces cut-point replay on 6 simulated failures; ActiveGraph~\cite{nakajima2026activegraph} provides an event-sourced reactive graph (requiring its own runtime); agrepl~\cite{mudasiru2026agrepl} replays at the HTTP proxy layer; and CAR~\cite{shah2026car} applies counterfactual do-operations. Closest in implementation are Tapelog~\cite{tapelog2026} (MCP-only tamper-evident replay), stepback~\cite{stepback2026} (HMAC+Ed25519 frames, RFC~6962 Merkle root, dirty-set replay, unsigned branches, no side-effect classes or fault injection), and tracefork~\cite{tracefork2026} (Merkle-DAG branch digests, unsigned replay certificates, and Wilson-CI causal blame over 5 semantic content mutations, but no asymmetric signatures, no divergence-reason taxonomy, no per-tool effect classes or staleness probes, and no cross-framework benchmark). \mt{} differentiates directly via C1--C3 and a signed, diagnostic C4 substrate.
+
+\paragraph{Agent Fault Injection and Safety.} MCP-Injector~\cite{iannillo2026mcpinjector}, AgentChaos~\cite{tan2026agentchaos}, and MAS-FIRE~\cite{jia2026masfire} demonstrate dramatic reliability drops under realistic faults, while Kraishan~\cite{kraishan2026loud}, Kaynar et al.~\cite{kaynar2026silent}, and MAST~\cite{cemri2025mast} document silent failure and fabrication modes. AgentCheck~\cite{mazumder2026agentcheck} combines cached-prefix replay with 12 MCP faults in an interactive workbench, and ToolEmu~\cite{ruan2024toolemu} emulates risky tools with an LM. Unlike live-only chaos harnesses, \mt{} pairs prefix-replayed fault trials with seeded no-fault controls, enforces a four-class side-effect guard with zero real irreversible executions, and works across MCP, LangGraph, and the OpenAI Agents SDK.
+
+% =============================================================================
+\section{Threats to Validity and Limitations}
+\label{sec:threats}
+
+\paragraph{Scripted Local Policies vs.\ Live Frontier Models.} Our benchmark evaluates deterministic scripted policies behind each framework's real model interface to guarantee zero-cost, 100\% reproducible measurements without network variance. While this faithfully exercises every framework's serialization, async scheduling, and adapter path, absolute recovery rates under fault injection will vary with live frontier LLMs (whose retry strategies and hallucination rates under \code{SILENT\_CORRUPTION} differ from scripted policies). Measuring live frontier models under \mt{}'s paired chaos protocol is immediate future work.
+
+\paragraph{Synthetic Breaker Suite and Adapter Gaps.} Our 11-case replay-breaker suite injects controlled faults (e.g., simulated minor SDK version bumps with added default parameters in B8). Real-world SDK upgrades may mutate deeper nested fields, requiring ongoing normalizer maintenance. In addition, the OpenAI Agents SDK adapter does not yet wrap \code{Runner.run\_streamed} (B1 is \code{n/a} for OpenAI Agents).
+
+\paragraph{Process-Level vs.\ Python-Boundary Guard Scope.} \code{BoundaryGuard} intercepts Python standard-library sources (\code{time}, \code{random}, \code{uuid}, \code{os.environ}). C-extension calls or native subprocesses that bypass Python wrappers are not virtualized unless routed through \mt{}'s tool boundary or an OS sandbox. Similarly, \mt{} relies on accurate effect-class annotations; while unannotated tools safely fail closed to \code{IRREVERSIBLE}, mislabeling an irreversible tool as \code{READ\_ONLY} would bypass the guard.
+
+% =============================================================================
+\section{Conclusion and Artifact Availability}
+\label{sec:conclusion}
+
+\mt{} demonstrates that tamper-evident provenance, bit-exact offline replay, side-effect-safe trajectory forking, and statistically rigorous fault injection can coexist in a lightweight, framework-agnostic engine. By making tool effect classes and external state probes first-class primitives, \mt{} eliminates the risk of re-executing irreversible actions during debugging and chaos sweeps (458/458 retried refunds blocked, 0 real executions), while delivering sub-2\,ms/step recording overhead, 100\% cross-framework replay fidelity, and 100\% exact replay-breaker diagnostics across raw MCP, LangGraph, and the OpenAI Agents SDK.
+
+\paragraph{Artifact Availability.} \mt{} (MIT-licensed source code, 272 unit and integration tests, framework adapters, and the complete \code{merkletape bench} reproduction suite) is maintained at \url{https://github.com/sushovan-gh/merkletape}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
