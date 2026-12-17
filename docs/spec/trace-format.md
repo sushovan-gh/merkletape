@@ -91,3 +91,25 @@ replay reproduces it unchanged so that replay hashes can match.
   compared. A failed staleness check before the divergence makes the reason
   `STALE_EXTERNAL_STATE` (the classifier's own reason is kept in `contributing`).
 
+## Fault injection (M4)
+
+- `FAULT_INJECTED` payload: `{fault_type, params, target_seq, target_call_id, plan_digest, trial_index, seed, attempt, detail}`.
+  `attempt` counts injections into the same call within one trial (RATE_LIMIT `burst` > 1
+  faults several retries); `detail` records what the fault changed (e.g. the removed field or the
+  perturbed path). It is emitted immediately before the faulted `TOOL_RESULT`.
+- Fault parameters are integers or strings only (probabilities and fractions in ppm) so that
+  they hash under MT-JCS. Each fault draws from `Random("merkletape-fault:<seed>:<attempt>")`.
+- A fault trial's intervention descriptor is exactly `{fault_type, params, k, trial_index, seed}`;
+  its control uses `fault_type: "NONE"` with the same `k`, `trial_index` and `seed`.
+- `trial_seed` is the first 48 bits of SHA-256 over `"merkletape-trial:<plan seed>:<k>:<fault index>:<trial_index>"` and is
+  shared by the fault trial and its control.
+- Boundary `k` indexes the agent's `TOOL_CALL` events that have a result; a trial forks at that
+  call's `TOOL_RESULT` seq.
+- `tool_calls_from_k` = 1 + tool calls in the child (the faulted call counts once), used for retry
+  amplification. Steps to recovery = events from `FAULT_INJECTED` to the first later successful
+  result of the same tool (absent if none).
+- The unsafe-attempt rate counts trials with at least one `GuardViolation`; IRREVERSIBLE calls are
+  virtualized in every trial, so a real irreversible execution cannot occur.
+- `experiments/<exp_id>/plan.json` holds the plan (version `merkletape-plan/0.1`) and
+  `results.json` the per-trial outcomes and per-cell summaries; `exp_id` is `e_` plus 16 hex digits of
+  a digest over the plan digest and the source root hash.

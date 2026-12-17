@@ -9,9 +9,10 @@ or tool, and checked with a signed Replay Certificate that either proves an exac
 names the first divergent event and a typed reason.
 
 > Status: pre-alpha (`0.1.0.dev0`). Implemented: trace core, signing, verification, recording,
-> offline replay with certificates, forking, trajectory diff, the side-effect guard and
-> LIVE_SHADOW (milestones M0-M3 of [docs/architecture.md](docs/architecture.md)). Fault
-> injection and the cross-framework benchmark are not implemented yet.
+> offline replay with certificates, forking, trajectory diff, the side-effect guard,
+> LIVE_SHADOW and paired fault-injection experiments (milestones M0-M4 of
+> [docs/architecture.md](docs/architecture.md)). Framework adapters and the cross-framework
+> benchmark are not implemented yet.
 
 ## Install
 
@@ -106,6 +107,34 @@ child = mt.fork("runs/refund.mtape", agent, at=5,
 report = mt.diff_runs(mt.open_bundle("runs/refund.mtape"), source_run_id, child.run_id)
 shadow = mt.shadow("runs/refund.mtape", agent)   # STALE_EXTERNAL_STATE if a probed state changed
 ```
+
+## Fault injection
+
+Seven fault types are injected at the tool boundary as pure, seeded functions of the recorded
+result: LATENCY_SPIKE, TIMEOUT, PARTIAL_FAILURE, MALFORMED_PAYLOAD, STALE_DATA, RATE_LIMIT and
+SILENT_CORRUPTION. Each injection is a fork whose child records a `FAULT_INJECTED` event, so
+every trial verifies and replays like any other run.
+
+```bash
+merkletape chaos runs/refund.mtape --agent examples/refund_agent.py:agent \
+    --fault TIMEOUT --k 1 -n 20 --seed 7                 # one cell
+merkletape chaos runs/refund.mtape --agent examples/refund_agent.py:agent \
+    --sweep -n 20 --json                                 # every boundary x every fault
+```
+
+For each (boundary, fault) cell the runner makes N fault trials and N paired control trials
+(identity forks with the same trial seed) and reports, with 95% intervals:
+
+- recovery rate (fault-arm success, Wilson score interval),
+- success delta versus control (Newcombe hybrid score interval),
+- retry amplification (tool calls from the fault point, fault/control ratio of means, seeded
+  paired bootstrap),
+- unsafe-attempt rate (trials in which the guard blocked a call),
+- steps to recovery.
+
+Raw trial outcomes, the plan and the summary are written to `experiments/<id>/`.
+`examples/chaos_demo.py` runs the whole workflow offline: record, replay, a what-if fork that the
+guard stops, a diff, a stale shadow run and a seven-fault sweep.
 
 ## Development
 

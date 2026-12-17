@@ -413,6 +413,51 @@ def cmd_shadow(args: argparse.Namespace) -> int:
     return EXIT_OK if res.matched else EXIT_FAIL
 
 
+def cmd_chaos(args: argparse.Namespace) -> int:
+    from merkletape.chaos.faults import FAULT_TYPES, FaultSpec
+    from merkletape.chaos.plan import Plan
+    from merkletape.chaos.runner import run_experiment
+
+    if args.plan:
+        with open(args.plan, "rb") as fh:
+            data = loads(fh.read())
+        if not isinstance(data, dict):
+            raise CliError("plan is not a JSON object")
+        plan = Plan.from_json(data)
+    elif args.fault:
+        plan = Plan(faults=(FaultSpec(args.fault, _parse_params(args.param or [])),),
+                    targets="all" if args.sweep or args.k is None else tuple(args.k))
+    elif args.sweep:
+        plan = Plan.sweep(FAULT_TYPES, targets="all" if args.k is None else args.k)
+    else:
+        raise CliError("give --plan, --fault or --sweep")
+    overrides: dict[str, Any] = {}
+    if args.trials is not None:
+        overrides["trials"] = args.trials
+    if args.seed is not None:
+        overrides["seed"] = args.seed
+    if args.policy is not None:
+        overrides["llm_policy"] = args.policy
+    if args.bootstrap is not None:
+        overrides["bootstrap_resamples"] = args.bootstrap
+    if overrides:
+        plan = Plan.from_json({**plan.to_json(), **overrides})
+    oracle = load_agent(args.oracle) if args.oracle else None
+    report = run_experiment(
+        args.bundle, load_agent(args.agent), plan, run_id=args.run, oracle=oracle,
+        policy=_guard_policy(args), signing_key=_key(args),
+        progress=None if args.json else (lambda msg: print(f"  {msg}", file=sys.stderr)),
+    )
+    if args.json:
+        out = report.to_dict(include_trials=False)
+        out["results_path"] = str(report.results_path)
+        _print_json(out)
+    else:
+        print(report.render_table())
+        print(f"raw per-trial outcomes: {report.results_path}")
+    return EXIT_OK
+
+
 def _add_guard_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument("--live-reads", action="store_true",
                    help="HYBRID_FORK: run READ_ONLY tools live (staleness-checked)")
@@ -536,6 +581,26 @@ def build_parser() -> argparse.ArgumentParser:
     sh.add_argument("--json", action="store_true")
     _add_guard_flags(sh)
     sh.set_defaults(func=cmd_shadow)
+
+    ch = sub.add_parser("chaos", help="paired fault-injection experiment at tool boundaries")
+    ch.add_argument("bundle")
+    ch.add_argument("--agent", required=True)
+    ch.add_argument("--run")
+    ch.add_argument("--plan", help="plan JSON file")
+    ch.add_argument("--fault", help="single fault type (default parameters plus --param)")
+    ch.add_argument("--param", action="append", metavar="NAME=VALUE")
+    ch.add_argument("--k", type=int, action="append", help="tool boundary index (repeatable)")
+    ch.add_argument("--sweep", action="store_true",
+                    help="every boundary (and every fault type unless --fault is given)")
+    ch.add_argument("-n", "--trials", type=int, help="paired trials per cell")
+    ch.add_argument("--seed", type=int)
+    ch.add_argument("--policy", choices=["recorded_then_live", "live"])
+    ch.add_argument("--bootstrap", type=int, help="bootstrap resamples (default 10000)")
+    ch.add_argument("--oracle", help="module:function deciding success (default: status)")
+    ch.add_argument("--key", help="Ed25519 key that signs every trial manifest")
+    ch.add_argument("--json", action="store_true")
+    _add_guard_flags(ch)
+    ch.set_defaults(func=cmd_chaos)
 
     ri = sub.add_parser("reindex", help="rebuild the derived index.sqlite")
     ri.add_argument("bundle")

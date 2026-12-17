@@ -16,3 +16,8 @@
   and LIVE_SHADOW (sandboxes, compensators, simulators, idempotency keys; IRREVERSIBLE calls
   never execute), staleness checks with STALE_EXTERNAL_STATE detection, `shadow`, trajectory
   `diff` (text/JSON/Markdown) and the `fork`, `diff` and `shadow` commands.
+- M4: fault library (LATENCY_SPIKE, TIMEOUT, PARTIAL_FAILURE, MALFORMED_PAYLOAD, STALE_DATA,
+  RATE_LIMIT, SILENT_CORRUPTION) recorded as `FAULT_INJECTED` events, JSON experiment plans with
+  digests and sweeps, the paired fault/control runner (recovery rate, success delta, retry
+  amplification, unsafe-attempt rate, steps to recovery), Wilson / Newcombe / seeded bootstrap
+  intervals and Holm correction, the `chaos` command and an offline end-to-end example.
