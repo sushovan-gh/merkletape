@@ -562,7 +562,7 @@ def verify_certificate(
             return bad(CertProblem.SUBJECT_INVALID, vr.result.summary(), signed)
         if (
             div is not None
-            or compared != manifest["event_count"]
+            or compared != manifest["head_seq"] + 1  # lineage length (== event_count for roots)
             or replay.get("replay_head_hash") != manifest["root_hash"]
         ):
             return bad(CertProblem.INCONSISTENT_VERDICT, "MATCH claims do not hold", signed)
@@ -585,6 +585,13 @@ def verify_certificate(
     if not vr.result.ok:
         return bad(CertProblem.SUBJECT_INVALID, vr.result.summary(), signed)
     events = vr.events
+    if events and events[0]["fork_origin"] is not None:
+        from merkletape.core.verify import LineageError, lineage_events
+
+        try:
+            events = lineage_events(bundle, run_id)
+        except LineageError as exc:
+            return bad(CertProblem.SUBJECT_INVALID, str(exc), signed)
     seq = div["first_divergent_seq"]
     base = events[0]["seq"]
     if type(seq) is not int or not 0 <= seq - base <= len(events):

@@ -436,6 +436,44 @@ def verify_run(
     ).result
 
 
+class LineageError(ValueError):
+    """A run's lineage cannot be materialized because it (or an ancestor) fails verification."""
+
+
+def lineage_events(
+    bundle: Bundle,
+    run_id: str,
+    *,
+    require_signed: bool = False,
+    expected_key_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """The full verified event sequence of a run: every ancestor prefix, then its own events.
+
+    For a root run this is its event list. For a fork it is the source's lineage up to and
+    including fork_origin.source_seq, followed by the fork's own events (seqs are contiguous).
+    """
+    verified = verify_run_full(
+        bundle, run_id, require_signed=require_signed, expected_key_id=expected_key_id
+    )
+    if not verified.result.ok:
+        raise LineageError(verified.result.summary())
+    return _materialize(bundle, verified.events, 0)
+
+
+def _materialize(bundle: Bundle, events: list[dict[str, Any]], depth: int) -> list[dict[str, Any]]:
+    fo = events[0]["fork_origin"]
+    if fo is None:
+        return list(events)
+    if depth >= MAX_ANCESTRY_DEPTH:
+        raise LineageError("ancestry too deep")
+    src = load_events(bundle, fo["source_run_id"])
+    prefix = _materialize(bundle, src, depth + 1)
+    cut = fo["source_seq"] - prefix[0]["seq"]
+    if not 0 <= cut < len(prefix) or prefix[cut]["event_hash"] != fo["source_event_hash"]:
+        raise LineageError(f"fork origin of {events[0]['run_id']} is not in its source lineage")
+    return prefix[: cut + 1] + list(events)
+
+
 def verify_bundle(
     bundle: Bundle, *, require_signed: bool = False, expected_key_id: str | None = None
 ) -> list[VerifyResult]:

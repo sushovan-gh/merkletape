@@ -284,6 +284,143 @@ def cmd_verify_cert(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+# fork / diff / shadow / chaos -----------------------------------------------------------------
+
+
+def _parse_value(text: str) -> Any:
+    if text.startswith("@"):
+        with open(text[1:], "rb") as fh:
+            return loads(fh.read())
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return text
+
+
+def _parse_sets(items: Sequence[str]) -> tuple[tuple[str, Any], ...]:
+    out = []
+    for item in items:
+        pointer, sep, value = item.partition("=")
+        if not sep:
+            raise CliError(f"--set expects POINTER=VALUE, got {item!r}")
+        out.append((pointer, _parse_value(value)))
+    return tuple(out)
+
+
+def _parse_params(items: Sequence[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for item in items:
+        key, sep, value = item.partition("=")
+        if not sep:
+            raise CliError(f"--param expects NAME=VALUE, got {item!r}")
+        out[key] = int(value) if value.lstrip("-").isdigit() else value
+    return out
+
+
+def _guard_policy(args: argparse.Namespace) -> Any:
+    from merkletape.runtime.guard import GuardPolicy, StalePolicy
+
+    return GuardPolicy(
+        live_reads=args.live_reads,
+        allow_live=frozenset(args.allow_live or ()),
+        stale_policy=StalePolicy(args.stale_policy),
+    )
+
+
+def _print_guard(guard: dict[str, Any]) -> None:
+    live = guard.get("live_tool_calls") or {}
+    print(f"  guard: {guard['violations']} blocked, {guard['stale_state_flags']} stale-state "
+          f"flag(s), live tool calls {live or 'none'}")
+    for d in guard.get("decisions", []):
+        if d["action"] == "BLOCKED":
+            print(f"    blocked seq {d['seq']} {d['tool']} [{d['effect']}]: {d['reason']}")
+
+
+def cmd_fork(args: argparse.Namespace) -> int:
+    from merkletape.core.verify import lineage_events
+    from merkletape.runtime.forker import fork, single_run_id, writable_bundle
+    from merkletape.runtime.guarded import Intervention
+
+    bundle = writable_bundle(args.bundle)
+    run_id = single_run_id(bundle, args.run)
+    if args.fault:
+        if args.set:
+            raise CliError("use either --set or --fault")
+        iv = Intervention.fault(args.fault, _parse_params(args.param or []), seed=args.seed)
+    elif args.set:
+        lineage = lineage_events(bundle, run_id)
+        if not 0 <= args.at < len(lineage):
+            raise CliError(f"--at must be within 0..{len(lineage) - 1}")
+        target = lineage[args.at]["event_type"]
+        kinds = {"TOOL_RESULT": "tool_result", "LLM_RESPONSE": "llm_response"}
+        if target not in kinds:
+            raise CliError(f"--set needs a TOOL_RESULT or LLM_RESPONSE at seq {args.at}, "
+                           f"found {target}")
+        iv = Intervention(kinds[target], _parse_sets(args.set), llm_policy=args.policy)
+    else:
+        iv = Intervention("identity", llm_policy=args.policy)
+    res = fork(
+        args.bundle, load_agent(args.agent), at=args.at, run_id=run_id, intervention=iv,
+        policy=_guard_policy(args), llm_policy=args.policy, seed=args.seed,
+        signing_key=_key(args),
+    )
+    if args.json:
+        _print_json(res.to_dict())
+        return EXIT_OK
+    print(f"fork {res.run_id} of {res.source_run_id} at seq {res.at} "
+          f"({iv.kind}, intervention {res.fork_origin['intervention_digest']})")
+    print(f"  status: {res.status}  output: {json.dumps(res.output, sort_keys=True)}")
+    for f in res.faults:
+        print(f"  fault injected: {f['fault_type']} {json.dumps(f['params'], sort_keys=True)}")
+    _print_guard(res.guard)
+    print(f"  verify: {verify_run_full(bundle, res.run_id).result.summary()}")
+    return EXIT_OK
+
+
+def cmd_diff(args: argparse.Namespace) -> int:
+    from merkletape.runtime.diff import diff_runs
+
+    report = diff_runs(open_bundle(args.bundle), args.run_a, args.run_b)
+    fmt = "json" if args.json else args.format
+    if fmt == "json":
+        _print_json(report.to_dict())
+    elif fmt == "md":
+        print(report.render_md())
+    else:
+        print(report.render_text())
+    return EXIT_OK if report.identical else EXIT_FAIL
+
+
+def cmd_shadow(args: argparse.Namespace) -> int:
+    from merkletape.runtime.shadow import shadow
+
+    res = shadow(
+        args.bundle, load_agent(args.agent), run_id=args.run, policy=_guard_policy(args),
+        signing_key=_key(args), cert_path=args.cert, store=not args.no_store,
+    )
+    cert = res.certificate.data
+    if args.json:
+        _print_json({"certificate": cert, "shadow_run_id": res.shadow_run_id,
+                     "guard": res.guard, "status": res.status})
+    else:
+        print(f"{cert['subject']['run_id']}: {cert['verdict']} (LIVE_SHADOW, shadow run "
+              f"{res.shadow_run_id})")
+        if cert["divergence"]:
+            _print_divergence(cert["divergence"])
+        _print_guard(res.guard)
+        if res.cert_path:
+            print(f"  certificate: {res.cert_path}")
+    return EXIT_OK if res.matched else EXIT_FAIL
+
+
+def _add_guard_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--live-reads", action="store_true",
+                   help="HYBRID_FORK: run READ_ONLY tools live (staleness-checked)")
+    p.add_argument("--allow-live", action="append", metavar="TOOL",
+                   help="allow an IDEMPOTENT tool (recorded key) to run live; IRREVERSIBLE never")
+    p.add_argument("--stale-policy", choices=["warn", "serve_recorded", "fail"], default="warn")
+
+
 # parser -------------------------------------------------------------------------------------
 
 
@@ -362,6 +499,44 @@ def build_parser() -> argparse.ArgumentParser:
     vc.add_argument("--json", action="store_true")
     vc.set_defaults(func=cmd_verify_cert)
 
+    fk = sub.add_parser("fork", help="branch a run at a seq with an intervention (HYBRID_FORK)")
+    fk.add_argument("bundle")
+    fk.add_argument("--at", type=int, required=True, help="seq of the event to intervene on")
+    fk.add_argument("--agent", required=True, help="module:function or file.py:function")
+    fk.add_argument("--run", help="source run_id (required when the bundle has several runs)")
+    fk.add_argument("--set", action="append", metavar="POINTER=VALUE",
+                    help="override the recorded TOOL_RESULT/LLM_RESPONSE at --at, e.g. "
+                         "/payload/result=@file.json or /payload/result/amount=10")
+    fk.add_argument("--fault", help="inject a fault into the TOOL_RESULT at --at")
+    fk.add_argument("--param", action="append", metavar="NAME=VALUE", help="fault parameter")
+    fk.add_argument("--mode", choices=["hybrid"], default="hybrid")
+    fk.add_argument("--policy", choices=["recorded_then_live", "live"],
+                    default="recorded_then_live", help="model calls after the fork point")
+    fk.add_argument("--seed", type=int, default=0)
+    fk.add_argument("--key", help="Ed25519 private key used to sign the child manifest")
+    fk.add_argument("--json", action="store_true")
+    _add_guard_flags(fk)
+    fk.set_defaults(func=cmd_fork)
+
+    df = sub.add_parser("diff", help="trajectory diff of two runs")
+    df.add_argument("bundle")
+    df.add_argument("run_a")
+    df.add_argument("run_b")
+    df.add_argument("--format", choices=["text", "json", "md"], default="text")
+    df.add_argument("--json", action="store_true", help="same as --format json")
+    df.set_defaults(func=cmd_diff)
+
+    sh = sub.add_parser("shadow", help="run live next to a recording (LIVE_SHADOW) and certify")
+    sh.add_argument("bundle")
+    sh.add_argument("--agent", required=True)
+    sh.add_argument("--run")
+    sh.add_argument("--cert", help="also write the certificate to this path")
+    sh.add_argument("--key", help="Ed25519 key that signs the shadow run and the certificate")
+    sh.add_argument("--no-store", action="store_true")
+    sh.add_argument("--json", action="store_true")
+    _add_guard_flags(sh)
+    sh.set_defaults(func=cmd_shadow)
+
     ri = sub.add_parser("reindex", help="rebuild the derived index.sqlite")
     ri.add_argument("bundle")
     ri.set_defaults(func=cmd_reindex)
@@ -386,6 +561,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         FileNotFoundError,
         NotReplayableError,
         ValueError,
+        RuntimeError,
     ) as exc:
         print(f"merkletape: error: {exc}", file=sys.stderr)
         return EXIT_USAGE

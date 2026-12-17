@@ -46,3 +46,48 @@ corresponding event does not exist (for example, a replay that ended early).
 
 The `RUN_START.payload.mode` field records the mode of the recorded run (`RECORD`); a verifying
 replay reproduces it unchanged so that replay hashes can match.
+
+## Forks and lineage (M3)
+
+- A fork run's first event is a `RUN_START` whose hashed header carries `fork_origin`
+  (`source_run_id`, `source_event_hash`, `source_seq`, `intervention_digest`). Its seq is
+  `source_seq + 1` and its parent is `source_event_hash`; the shared prefix is never copied.
+  The payload is `{agent, mode: "HYBRID_FORK", fork: {at_seq, intervention, intervention_kind,
+  llm_policy, guard_policy, seed}}`. `source_run_id` names the run that owns the event at
+  `source_seq` (forking a fork inside its source's prefix yields a fork of that source).
+- The *lineage* of a run is its source's lineage up to `source_seq` followed by its own events;
+  seqs are contiguous from 0. `merkletape.core.verify.lineage_events` materializes it after full
+  verification. Offline replay of a fork replays its lineage, and a MATCH certificate for a fork
+  has `events_compared == head_seq + 1`.
+- *Runtime-emitted* events are a fork's `RUN_START`, `FAULT_INJECTED`, `STATE_SNAPSHOT`
+  events with a `check` field and compensation calls (actor name ending in `#compensate`).
+  Replay copies them from the lineage instead of expecting agent code to produce them.
+- `RUN_END.payload.counts.events` counts agent-driven events of the whole lineage, RUN_END
+  included and runtime-emitted events excluded, so an identity fork ends with the same RUN_END
+  payload as its source. For a root recording this equals the event count.
+- `intervention_digest` hashes `{"kind": "identity" | "tool_result" | "llm_response", "sets":
+  [{pointer, value}], "llm_policy"?}` for manual forks, and exactly
+  `{fault_type, params, k, trial_index, seed}` (`fault_type: "NONE"` for paired controls)
+  for chaos trials, as in architecture section 4.1.
+
+## Side-effect guard (M3)
+
+- A blocked call is recorded as a `TOOL_RESULT` with `status: "error"`,
+  `error.type: "GuardViolation"` and `guard: {action: "BLOCKED", effect, mode, reason}`. Agent
+  code receives a `GuardViolation` (also when the run is later replayed offline).
+- Simulated results carry `guard: {action: "SIMULATED"}`; sandboxed and compensated live calls
+  carry `LIVE_SANDBOXED` / `LIVE_COMPENSATED`. Results served from the recording are copied
+  unchanged.
+- "Virtualized" means: the recorded result of a call with the same tool, arguments and schema
+  digest (the nearest such call in the source lineage), else a user simulator, else blocked.
+  This is how IRREVERSIBLE calls are handled in HYBRID_FORK and LIVE_SHADOW; they are never
+  executed.
+- Staleness: when a READ_ONLY tool runs live, its probe result is compared with the recorded
+  `state_before` and a `STATE_SNAPSHOT` `{probe, scope, digest, version_token?, check:
+  {expected_digest, verdict: FRESH | STALE_STATE}}` is emitted before the `TOOL_CALL`.
+- LIVE_SHADOW writes the shadow as a new root run whose `RUN_START` payload equals the
+  recording's. For the certificate, its agent-driven events are re-based onto the recorded run's
+  identity (run_id, seq, parent links) and classified; events after the first divergence are not
+  compared. A failed staleness check before the divergence makes the reason
+  `STALE_EXTERNAL_STATE` (the classifier's own reason is kept in `contributing`).
+

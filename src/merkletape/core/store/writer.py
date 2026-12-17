@@ -42,6 +42,10 @@ class RunWriter:
             self._first_parent = ZERO_DIGEST
 
     @property
+    def first_seq(self) -> int:
+        return self._first_seq
+
+    @property
     def next_seq(self) -> int:
         return self._first_seq + len(self.events)
 

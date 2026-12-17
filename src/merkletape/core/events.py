@@ -153,6 +153,29 @@ def is_redacted(payload: Any) -> bool:
     return isinstance(payload, dict) and payload == REDACTED
 
 
+#: Actor-name suffix of compensation calls emitted by the runtime at the end of a fork.
+COMPENSATION_SUFFIX = "#compensate"
+
+
+def is_system_event(envelope: Mapping[str, Any]) -> bool:
+    """Events the runtime emits on its own, not in response to agent code.
+
+    A fork's RUN_START, FAULT_INJECTED, staleness-check STATE_SNAPSHOTs and compensation calls.
+    Replaying a lineage copies them (they are verified like any other event) instead of
+    expecting agent code to produce them.
+    """
+    etype = envelope.get("event_type")
+    if etype == EventType.RUN_START.value:
+        return envelope.get("fork_origin") is not None
+    if etype == EventType.FAULT_INJECTED.value:
+        return True
+    payload = envelope.get("payload")
+    if etype == EventType.STATE_SNAPSHOT.value:
+        return isinstance(payload, dict) and "check" in payload
+    actor = envelope.get("actor") or {}
+    return str(actor.get("name", "")).endswith(COMPENSATION_SUFFIX)
+
+
 def content_key(envelope: Mapping[str, Any]) -> tuple[Any, ...]:
     """Identity of an event independent of its position (seq, links, call_id)."""
     actor = envelope.get("actor") or {}

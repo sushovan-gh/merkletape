@@ -10,3 +10,9 @@
   `mt.clock`/`rng`/`uuid4`/`env`, `BoundaryGuard`), offline `replay` with signed
   Replay Certificates and an 11-reason divergence classifier, `record`/`replay`/`verify-cert`
   commands.
+- M3: branch-aware forking (`fork`: deterministic prefix replay, tool-result / model-response
+  overrides, fault interventions, hashed fork_origin, signed child manifests, full ancestry
+  verification and lineage replay), the effect-class x mode side-effect guard for HYBRID_FORK
+  and LIVE_SHADOW (sandboxes, compensators, simulators, idempotency keys; IRREVERSIBLE calls
+  never execute), staleness checks with STALE_EXTERNAL_STATE detection, `shadow`, trajectory
+  `diff` (text/JSON/Markdown) and the `fork`, `diff` and `shadow` commands.

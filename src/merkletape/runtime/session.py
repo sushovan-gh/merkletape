@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import functools
 import inspect
+import random
 from collections.abc import Callable, Mapping
 from contextvars import Token
 from dataclasses import dataclass
@@ -14,13 +15,15 @@ from merkletape.core.canonical import decode_int, encode_int, tag_bytes, untag_b
 from merkletape.core.events import Effect, EventType, make_actor
 from merkletape.core.hashing import payload_digest
 from merkletape.runtime import nondet
-from merkletape.runtime.guard import DEFAULT_EFFECT
+from merkletape.runtime.guard import DEFAULT_EFFECT, GuardViolation
 from merkletape.runtime.state import StateObservation
 
 F = TypeVar("F", bound=Callable[..., Any])
 
 StateProbe = Callable[[Mapping[str, Any]], StateObservation]
 LLMCall = Callable[[], Mapping[str, Any]]
+IdempotencyKey = Callable[[Mapping[str, Any]], str]
+Compensator = Callable[[Mapping[str, Any], Any], Any]
 
 
 class ReplayStop(BaseException):
@@ -35,30 +38,40 @@ class NotReplayableError(RuntimeError):
 class RecordedToolError(Exception):
     """A tool error served from the trace during replay. str() equals the recorded message."""
 
-    def __init__(self, error_type: str, message: str) -> None:
+    def __init__(
+        self, error_type: str, message: str, info: Mapping[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.error_type = error_type
         self.message = message
+        #: The full recorded error object (for example http_status or retry_after_s).
+        self.info: dict[str, Any] = dict(info or {"type": error_type, "message": message})
 
 
 #: Builtin exception types mirrored on replay so that 'except ValueError' keeps working.
 _MIRRORED = (
     ArithmeticError, AttributeError, IndexError, LookupError, NotImplementedError,
-    RuntimeError, TypeError, ValueError, ZeroDivisionError,
+    RuntimeError, TypeError, ValueError, ZeroDivisionError, TimeoutError, ConnectionError,
 )
+#: Library exception types mirrored by name (checked before the builtin list).
+_MIRRORED_LIBRARY: dict[str, type[BaseException]] = {"GuardViolation": GuardViolation}
 _MIRROR_CACHE: dict[str, type[RecordedToolError]] = {}
 
 
-def recorded_exception(error_type: str, message: str) -> RecordedToolError:
+def recorded_exception(
+    error_type: str, message: str, info: Mapping[str, Any] | None = None
+) -> RecordedToolError:
     """Rebuild a recorded tool error, as a subclass of the builtin type when it is safe."""
-    base = next((b for b in _MIRRORED if b.__name__ == error_type), None)
+    base: type[BaseException] | None = _MIRRORED_LIBRARY.get(error_type) or next(
+        (b for b in _MIRRORED if b.__name__ == error_type), None
+    )
     if base is None:
-        return RecordedToolError(error_type, message)
+        return RecordedToolError(error_type, message, info)
     cls = _MIRROR_CACHE.get(error_type)
     if cls is None:
         cls = type(error_type, (RecordedToolError, base), {})
         _MIRROR_CACHE[error_type] = cls
-    return cls(error_type, message)
+    return cls(error_type, message, info)
 
 
 def error_info(exc: BaseException) -> dict[str, str]:
@@ -102,6 +115,8 @@ class ToolSpec:
     schema_digest: str
     signature: inspect.Signature
     state_probe: StateProbe | None = None
+    idempotency_key: IdempotencyKey | None = None
+    compensator: Compensator | None = None
 
     @property
     def probe_name(self) -> str | None:
@@ -144,6 +159,8 @@ class Session:
         self.warnings: list[str] = []
         self._call_counter = 0
         self._session_token: Token[Session | None] | None = None
+        #: Source of fresh random values when nothing is served from a trace.
+        self.live_random: random.Random = nondet._real_random
 
     # -- hooks implemented by Recorder / Replayer -------------------------------------------
 
@@ -183,6 +200,22 @@ class Session:
     def _state_before(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> dict[str, Any] | None:
         raise NotImplementedError
 
+    @property
+    def agent_event_count(self) -> int:
+        """Agent-driven events so far across the whole lineage (runtime-emitted events such as a
+        fork's RUN_START, FAULT_INJECTED or staleness checks are excluded), so that identical
+        trajectories end with identical RUN_END payloads."""
+        return self.event_count
+
+    def _clock_adjust(self, value_ns: int) -> int:
+        return value_ns
+
+    def _live_uuid4(self) -> str:
+        return str(nondet.real_uuid4())
+
+    def _live_bytes(self, n: int) -> bytes:
+        return nondet.os.urandom(n)
+
     # -- activation -------------------------------------------------------------------------
 
     def _activate(self) -> None:
@@ -199,19 +232,25 @@ class Session:
         return self._emit(EventType.RUN_START.value, payload, make_actor("runtime", "run"))
 
     def finish(
-        self, status: str, output: Any = None, error: Mapping[str, str] | None = None
+        self,
+        status: str,
+        output: Any = None,
+        error: Mapping[str, str] | None = None,
+        oracle: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "status": status,
             "output": output,
             "counts": {
-                "events": self.event_count + 1,
+                "events": self.agent_event_count + 1,
                 "llm_calls": self.llm_calls,
                 "tool_calls": self.tool_calls,
             },
         }
         if error is not None:
             payload["error"] = dict(error)
+        if oracle is not None:
+            payload["oracle"] = dict(oracle)
         return self._emit(EventType.RUN_END.value, payload, make_actor("runtime", "run"))
 
     # -- nondeterminism ---------------------------------------------------------------------
@@ -223,6 +262,7 @@ class Session:
         base: Mapping[str, Any],
         value_key: str,
         live: Callable[[], Any],
+        adjust: Callable[[Any], Any] | None = None,
     ) -> Any:
         exp = self._expected()
         if (
@@ -236,6 +276,8 @@ class Session:
             value = exp["payload"][value_key]
         else:
             value = live()
+        if adjust is not None:
+            value = adjust(value)
         self._emit(event_type, {**base, value_key: value}, make_actor("runtime", actor_name))
         return value
 
@@ -244,13 +286,14 @@ class Session:
         value = self._boundary_value(
             EventType.CLOCK_READ.value, f"clock.{source}", {"source": source}, "value_ns",
             lambda: encode_int(live()),
+            adjust=lambda v: encode_int(self._clock_adjust(decode_int(v))),
         )
         return decode_int(value)
 
     def rng_random(self) -> float:
         value = self._boundary_value(
             EventType.RNG_SAMPLE.value, "rng.random", {"kind": "random", "op": "random"}, "value",
-            nondet._real_random.random,
+            self.live_random.random,
         )
         return float(value)
 
@@ -258,7 +301,7 @@ class Session:
         value = self._boundary_value(
             EventType.RNG_SAMPLE.value, "rng.random",
             {"kind": "random", "op": "randint", "args": [a, b]}, "value",
-            lambda: nondet._real_random.randint(a, b),
+            lambda: self.live_random.randint(a, b),
         )
         return int(value)
 
@@ -266,21 +309,21 @@ class Session:
         value = self._boundary_value(
             EventType.RNG_SAMPLE.value, "rng.random",
             {"kind": "random", "op": "choice", "args": [n]}, "value",
-            lambda: nondet._real_random.randrange(n),
+            lambda: self.live_random.randrange(n),
         )
         return int(value)
 
     def rng_randbytes(self, n: int) -> bytes:
         value = self._boundary_value(
             EventType.RNG_SAMPLE.value, "rng.randbytes", {"kind": "randbytes", "args": [n]},
-            "value", lambda: tag_bytes(nondet.os.urandom(n)),
+            "value", lambda: tag_bytes(self._live_bytes(n)),
         )
         return untag_bytes(value)
 
     def rng_uuid4(self) -> nondet.uuid.UUID:
         value = self._boundary_value(
             EventType.RNG_SAMPLE.value, "rng.uuid4", {"kind": "uuid4"}, "value",
-            lambda: str(nondet.real_uuid4()),
+            self._live_uuid4,
         )
         return nondet.uuid.UUID(value)
 
@@ -342,6 +385,8 @@ class Session:
         name: str | None = None,
         state_probe: StateProbe | None = None,
         schema: Mapping[str, Any] | None = None,
+        idempotency_key: IdempotencyKey | None = None,
+        compensator: Compensator | None = None,
     ) -> Callable[[F], F]: ...
 
     def tool(
@@ -352,8 +397,14 @@ class Session:
         name: str | None = None,
         state_probe: StateProbe | None = None,
         schema: Mapping[str, Any] | None = None,
+        idempotency_key: IdempotencyKey | None = None,
+        compensator: Compensator | None = None,
     ) -> F | Callable[[F], F]:
-        """Wrap a callable as a recorded tool. Undeclared effect classes default to IRREVERSIBLE."""
+        """Wrap a callable as a recorded tool. Undeclared effect classes default to IRREVERSIBLE.
+
+        idempotency_key(args) is recorded on TOOL_CALL (IDEMPOTENT tools); compensator(args,
+        result) undoes a REVERSIBLE call when a fork is allowed to run it live.
+        """
 
         def decorate(f: F) -> F:
             tool_name = name or f.__name__
@@ -363,6 +414,8 @@ class Session:
                 schema_digest=payload_digest(tool_schema(f, tool_name, schema)),
                 signature=inspect.signature(f),
                 state_probe=state_probe,
+                idempotency_key=idempotency_key,
+                compensator=compensator,
             )
             existing = self.tools.get(tool_name)
             if existing is not None and existing.effect != spec.effect:
@@ -394,6 +447,8 @@ class Session:
             "args": arguments,
             "tool_schema_digest": spec.schema_digest,
         }
+        if spec.idempotency_key is not None:
+            payload["idempotency_key"] = str(spec.idempotency_key(arguments))
         before = self._state_before(spec, arguments)
         if before is not None:
             payload["state_before"] = before
@@ -411,7 +466,9 @@ class Session:
             if exc is not None:
                 raise exc
             err = result.get("error") or {}
-            raise recorded_exception(str(err.get("type", "Error")), str(err.get("message", "")))
+            raise recorded_exception(
+                str(err.get("type", "Error")), str(err.get("message", "")), err
+            )
         return result.get("result")
 
     # -- policy digests ---------------------------------------------------------------------------

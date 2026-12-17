@@ -8,10 +8,10 @@ hash chain. A recorded run can be verified, replayed offline without touching an
 or tool, and checked with a signed Replay Certificate that either proves an exact match or
 names the first divergent event and a typed reason.
 
-> Status: pre-alpha (`0.1.0.dev0`). Implemented: trace core, signing, verification, recording
-> and offline replay with certificates (milestones M0-M2 of
-> [docs/architecture.md](docs/architecture.md)). Forking, the side-effect guard matrix for
-> hybrid/shadow modes, fault injection and the cross-framework benchmark are not implemented yet.
+> Status: pre-alpha (`0.1.0.dev0`). Implemented: trace core, signing, verification, recording,
+> offline replay with certificates, forking, trajectory diff, the side-effect guard and
+> LIVE_SHADOW (milestones M0-M3 of [docs/architecture.md](docs/architecture.md)). Fault
+> injection and the cross-framework benchmark are not implemented yet.
 
 ## Install
 
@@ -71,11 +71,47 @@ hashes, JSON-pointer field diffs and one of 11 typed reasons (for example
 `BoundaryGuard` saw it, or `UNRECORDED_SIDE_EFFECT` when a replay attempts a tool call that
 was never recorded; that call is never executed).
 
+## Fork, diff and the side-effect guard
+
+A fork replays a recorded run offline up to a chosen seq, applies an intervention there and
+continues in HYBRID_FORK mode. The child run stores only its own events; its first event
+commits the fork origin, so it verifies through every ancestor with only the public key.
+
+```bash
+# What if get_customer (TOOL_RESULT at seq 5) had returned a larger balance?
+merkletape fork runs/refund.mtape --at 5 --agent examples/refund_agent.py:agent \
+    --set /payload/result/balance_cents=5000
+merkletape diff runs/refund.mtape <source_run_id> <child_run_id>   # --format json|md
+merkletape shadow runs/refund.mtape --agent examples/refund_agent.py:agent
+```
+
+After the fork point, tool calls go through the effect-class x mode guard:
+
+| effect | HYBRID_FORK | LIVE_SHADOW |
+|---|---|---|
+| READ_ONLY | virtualized; live with `live_reads` (staleness-checked) | live, staleness-checked |
+| IDEMPOTENT | virtualized; live only if allow-listed and the recorded idempotency key is reused | virtualized |
+| REVERSIBLE | virtualized; live only if allow-listed and sandboxed or compensated | virtualized |
+| IRREVERSIBLE | never live: recorded result, simulator, or blocked | never live |
+
+"Virtualized" means the recorded result of an identical call, else a user simulator, else the
+call is blocked and recorded as a `GuardViolation`. Tools without a declared effect class are
+treated as IRREVERSIBLE. In the example above, the model asks for a refund of 5000, which was
+never recorded, so the guard blocks it and the diff lists it as a blocked unsafe action.
+
+```python
+child = mt.fork("runs/refund.mtape", agent, at=5,
+                intervention=mt.Intervention("tool_result", (("/payload/result/balance_cents", 5000),)),
+                policy=mt.GuardPolicy(simulators={"issue_refund": lambda args: {"refund_id": "sim"}}))
+report = mt.diff_runs(mt.open_bundle("runs/refund.mtape"), source_run_id, child.run_id)
+shadow = mt.shadow("runs/refund.mtape", agent)   # STALE_EXTERNAL_STATE if a probed state changed
+```
+
 ## Development
 
 ```bash
 pytest -v
-ruff check src tests
+ruff check src tests examples
 mypy src
 ```
 

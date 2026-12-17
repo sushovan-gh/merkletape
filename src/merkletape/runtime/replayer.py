@@ -23,11 +23,17 @@ from merkletape.core.certificate import (
     ReplayMode,
     pre_replay_divergence,
 )
-from merkletape.core.events import EventType, is_redacted, make_event
+from merkletape.core.events import EventType, is_redacted, is_system_event, make_event
 from merkletape.core.manifest import environment_fingerprint
 from merkletape.core.signing import SigningKey
 from merkletape.core.store.bundle import BundleError, DirBundle, open_bundle
-from merkletape.core.verify import InvalidReason, VerifyResult, load_events, verify_run_full
+from merkletape.core.verify import (
+    InvalidReason,
+    VerifyResult,
+    lineage_events,
+    load_events,
+    verify_run_full,
+)
 from merkletape.runtime.nondet import BoundaryGuard
 from merkletape.runtime.session import (
     LLMCall,
@@ -63,6 +69,8 @@ class Replayer(Session):
         self._first_seq: int = first["seq"]
         self._first_parent: str = first["parent_event_hash"]
         self._fork_origin = first["fork_origin"]
+        #: System events (fork RUN_START, FAULT_INJECTED, ...) below this index are copied.
+        self._sync_limit = len(self.recorded)
 
     @property
     def next_seq(self) -> int:
@@ -72,7 +80,23 @@ class Replayer(Session):
     def event_count(self) -> int:
         return len(self.actual)
 
+    @property
+    def agent_event_count(self) -> int:
+        return sum(1 for e in self.actual if not is_system_event(e))
+
+    def _sync(self) -> None:
+        """Copy runtime-emitted events of a lineage (agent code never produces them)."""
+        while not self.diverged:
+            idx = len(self.actual)
+            if idx == 0 or idx >= min(self._sync_limit, len(self.recorded)):
+                return
+            exp = self.recorded[idx]
+            if not is_system_event(exp):
+                return
+            self.actual.append(dict(exp))
+
     def _expected(self) -> Mapping[str, Any] | None:
+        self._sync()
         idx = len(self.actual)
         return self.recorded[idx] if idx < len(self.recorded) else None
 
@@ -92,8 +116,13 @@ class Replayer(Session):
     ) -> dict[str, Any]:
         if self.diverged:
             raise ReplayStop()
+        expected = self._expected()
+        if expected is not None:
+            run_id = expected["run_id"]
+        else:
+            run_id = self.actual[-1]["run_id"] if self.actual else self.run_id
         env = make_event(
-            run_id=self.run_id,
+            run_id=run_id,
             seq=self.next_seq,
             event_type=event_type,
             parent_event_hash=self.actual[-1]["event_hash"] if self.actual else self._first_parent,
@@ -104,7 +133,6 @@ class Replayer(Session):
             side_effect_class=side_effect_class,
             schema_version=self._schema,
         )
-        expected = self._expected()
         self.actual.append(env)
         if expected is None or expected["event_hash"] != env["event_hash"]:
             raise self._stop()
@@ -192,6 +220,8 @@ def replay(
     verified = verify_run_full(bundle, run_id)
     vr = verified.result
     recorded = verified.events if vr.ok else load_events(bundle, run_id)
+    if vr.ok and recorded[0]["fork_origin"] is not None:
+        recorded = lineage_events(bundle, run_id)  # a fork replays its whole lineage
     manifest = verified.manifest or bundle.manifest(run_id)
     if manifest is None:
         raise NotReplayableError(f"run {run_id} has no manifest; nothing to certify against")
