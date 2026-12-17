@@ -6,17 +6,21 @@ Exit codes: 0 success / valid, 1 verification failure or divergence, 2 usage or 
 from __future__ import annotations
 
 import argparse
+import importlib
+import importlib.util
 import json
+import os
 import sys
 from collections.abc import Callable, Sequence
 from typing import Any
 
 from merkletape._version import __version__
 from merkletape.core import signing
-from merkletape.core.canonical import CanonicalizationError
+from merkletape.core.canonical import CanonicalizationError, loads
 from merkletape.core.store.bundle import BundleError, DirBundle, open_bundle, pack, unpack
 from merkletape.core.store.index import reindex
 from merkletape.core.verify import load_events, verify_run_full
+from merkletape.runtime.session import NotReplayableError
 
 EXIT_OK = 0
 EXIT_FAIL = 1
@@ -162,6 +166,124 @@ def cmd_reindex(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+# record / replay / verify-cert -----------------------------------------------------------
+
+
+def load_agent(ref: str) -> Callable[..., Any]:
+    """Resolve 'package.module:function' or 'path/to/file.py:function'."""
+    target, sep, name = ref.rpartition(":")
+    if not sep or not target or not name:
+        raise CliError("--agent must look like module:function or path/to/file.py:function")
+    if target.endswith(".py"):
+        path = os.path.abspath(target)
+        mod_name = "merkletape_agent_" + os.path.splitext(os.path.basename(path))[0]
+        spec = importlib.util.spec_from_file_location(mod_name, path)
+        if spec is None or spec.loader is None:
+            raise CliError(f"cannot load {target}")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[mod_name] = module
+        spec.loader.exec_module(module)
+    else:
+        if os.getcwd() not in sys.path:
+            sys.path.insert(0, os.getcwd())
+        module = importlib.import_module(target)
+    fn = getattr(module, name, None)
+    if not callable(fn):
+        raise CliError(f"{ref} is not a callable")
+    return fn
+
+
+def _task_input(args: argparse.Namespace) -> Any:
+    if args.input_file:
+        with open(args.input_file, "rb") as fh:
+            return loads(fh.read())
+    if args.input is not None:
+        return loads(args.input)
+    return None
+
+
+def _key(args: argparse.Namespace) -> signing.SigningKey | None:
+    return signing.load(args.key) if args.key else None
+
+
+def cmd_record(args: argparse.Namespace) -> int:
+    from merkletape.runtime.recorder import run
+
+    agent = load_agent(args.agent)
+    guard = None if args.guard == "off" else args.guard
+    res = run(args.output, agent, _task_input(args), signing_key=_key(args), guard=guard)
+    m = res.manifest
+    print(f"recorded run {res.run_id} -> {res.path}")
+    print(f"  events: {m['event_count']}  root: {m['root_hash']}")
+    print(f"  signed: {m['key_id'] or 'no (signature: null)'}")
+    for w in res.warnings:
+        print(f"  warning: {w}")
+    if res.guard_detections:
+        sources = sorted({d.source for d in res.guard_detections})
+        print(f"  warning: {len(res.guard_detections)} direct nondeterministic read(s): {sources}")
+    return EXIT_OK
+
+
+def _print_divergence(div: dict[str, Any]) -> None:
+    print(f"  first_divergent_seq: {div['first_divergent_seq']}")
+    print(f"  reason:              {div['divergence_reason']}")
+    if div["contributing"]:
+        print(f"  contributing:        {', '.join(div['contributing'])}")
+    print(f"  expected:            {div['expected_event_type']} {div['expected_hash']}")
+    print(f"  actual:              {div['actual_event_type']} {div['actual_hash']}")
+    for d in div["field_diffs"][:20]:
+        print(f"  diff:                {d['pointer']}")
+
+
+def cmd_replay(args: argparse.Namespace) -> int:
+    from merkletape.runtime.replayer import replay
+
+    agent = load_agent(args.agent)
+    res = replay(
+        args.bundle,
+        agent,
+        run_id=args.run,
+        signing_key=_key(args),
+        guard=args.guard,
+        store=not args.no_store,
+        cert_path=args.cert,
+    )
+    cert = res.certificate.data
+    if args.json:
+        _print_json(cert)
+    else:
+        sig = cert["verifier_key_id"] or "unsigned"
+        print(f"{cert['subject']['run_id']}: {cert['verdict']} ({sig})")
+        print(f"  events compared: {cert['replay']['events_compared']}")
+        if cert["divergence"]:
+            _print_divergence(cert["divergence"])
+        if res.cert_path:
+            print(f"  certificate: {res.cert_path}")
+    return EXIT_OK if res.matched else EXIT_FAIL
+
+
+def cmd_verify_cert(args: argparse.Namespace) -> int:
+    from merkletape.core.certificate import verify_certificate
+
+    with open(args.cert, "rb") as fh:
+        cert = loads(fh.read())
+    if not isinstance(cert, dict):
+        raise CliError("certificate is not a JSON object")
+    bundle = open_bundle(args.bundle)
+    check = verify_certificate(cert, bundle, expected_verifier_key_id=args.expect_key_id)
+    if args.json:
+        _print_json({"ok": check.ok, "verdict": check.verdict, "signed": check.signed,
+                     "problem": check.problem.value if check.problem else None,
+                     "detail": check.detail})
+    else:
+        print(check.summary())
+    if not check.ok:
+        return EXIT_FAIL
+    if args.require_match and check.verdict != "MATCH":
+        return EXIT_FAIL
+    return EXIT_OK
+
+
 # parser -------------------------------------------------------------------------------------
 
 
@@ -212,6 +334,34 @@ def build_parser() -> argparse.ArgumentParser:
     up.add_argument("src")
     up.add_argument("out")
     up.set_defaults(func=cmd_unpack)
+    rec = sub.add_parser("record", help="record an agent function into a bundle")
+    rec.add_argument("-o", "--output", required=True, help="bundle directory (.mtape)")
+    rec.add_argument("--agent", required=True, help="module:function or file.py:function")
+    rec.add_argument("--input", help="task input as JSON text")
+    rec.add_argument("--input-file", help="task input JSON file")
+    rec.add_argument("--key", help="Ed25519 private key file used to sign the manifest")
+    rec.add_argument("--guard", choices=["off", "lenient", "strict"], default="off")
+    rec.set_defaults(func=cmd_record)
+
+    rep = sub.add_parser("replay", help="offline replay plus a Replay Certificate")
+    rep.add_argument("bundle")
+    rep.add_argument("--agent", required=True, help="module:function or file.py:function")
+    rep.add_argument("--run", help="run_id (required when the bundle has several runs)")
+    rep.add_argument("--cert", help="also write the certificate to this path")
+    rep.add_argument("--key", help="verifier's Ed25519 private key used to sign the certificate")
+    rep.add_argument("--guard", choices=["off", "lenient", "strict"], default="lenient")
+    rep.add_argument("--no-store", action="store_true", help="do not store it under certs/")
+    rep.add_argument("--json", action="store_true")
+    rep.set_defaults(func=cmd_replay)
+
+    vc = sub.add_parser("verify-cert", help="check a Replay Certificate against a bundle")
+    vc.add_argument("cert")
+    vc.add_argument("bundle")
+    vc.add_argument("--expect-key-id", help="fail unless signed by this verifier key_id")
+    vc.add_argument("--require-match", action="store_true", help="fail unless verdict is MATCH")
+    vc.add_argument("--json", action="store_true")
+    vc.set_defaults(func=cmd_verify_cert)
+
     ri = sub.add_parser("reindex", help="rebuild the derived index.sqlite")
     ri.add_argument("bundle")
     ri.set_defaults(func=cmd_reindex)
@@ -234,6 +384,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         signing.SigningUnavailableError,
         FileExistsError,
         FileNotFoundError,
+        NotReplayableError,
         ValueError,
     ) as exc:
         print(f"merkletape: error: {exc}", file=sys.stderr)
