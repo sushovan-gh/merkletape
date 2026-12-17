@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 import merkletape as mt
-from agents import World, make_agent
 from helpers import requires_crypto, rfc_key
 from merkletape import GuardPolicy, StalePolicy
 from merkletape.core.store.bundle import open_bundle
+from refund_agents import World, make_agent
 
 TASK = {"request": "refund C-1"}
 

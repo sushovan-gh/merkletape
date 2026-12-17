@@ -4,7 +4,10 @@ Requests and responses are normalized into provider-neutral payloads. Volatile f
 request ids, idempotency keys, user tags, timeouts) are stripped before hashing and the list of
 stripped fields is recorded in the manifest's normalizers section. The agent receives the same
 reconstructed response object in record and replay mode, with deterministic tool-call ids.
-Streaming is not supported yet (milestone M5).
+Streaming (stream=True) is supported: the chunks are assembled into the same normalized
+response as a non-streamed call, so chunk boundaries never affect event hashes. The chunk count
+and a digest of the chunk sequence are kept as informational observation data (obs.info.stream)
+and the agent receives the response re-chunked deterministically.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from merkletape.core.hashing import payload_digest
+from merkletape.runtime.session import OBS_INFO_KEY
 
 if TYPE_CHECKING:
     from merkletape.runtime.session import Session
@@ -136,18 +140,75 @@ def response_object(payload: Mapping[str, Any], call_id: str, model: str) -> Att
     )
 
 
+def assemble_stream(chunks: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Fold chat-completion chunks into one non-streamed response plus stream observation data."""
+    seen: list[Any] = []
+    role, finish = "assistant", None
+    text: list[str] = []
+    calls: dict[int, dict[str, Any]] = {}
+    usage: dict[str, Any] = {}
+    for raw in chunks:
+        chunk = to_jsonable(raw)
+        seen.append(chunk.get("choices"))
+        if chunk.get("usage"):
+            usage = dict(chunk["usage"])
+        for choice in chunk.get("choices") or []:
+            delta = choice.get("delta") or {}
+            role = delta.get("role") or role
+            if delta.get("content"):
+                text.append(delta["content"])
+            for tc in delta.get("tool_calls") or []:
+                slot = calls.setdefault(int(tc.get("index", 0)), {"name": "", "arguments": ""})
+                fn = tc.get("function") or {}
+                slot["name"] += fn.get("name") or ""
+                slot["arguments"] += fn.get("arguments") or ""
+            if choice.get("finish_reason"):
+                finish = choice["finish_reason"]
+    message: dict[str, Any] = {"role": role, "content": "".join(text) or None}
+    if calls:
+        message["tool_calls"] = [
+            {"type": "function", "function": calls[i]} for i in sorted(calls)
+        ]
+    response = {"choices": [{"index": 0, "finish_reason": finish, "message": message}],
+                "usage": usage}
+    info = {"stream": {"chunks": len(seen), "chunk_digest": payload_digest(seen)}}
+    return response, info
+
+
+def stream_object(payload: Mapping[str, Any], call_id: str, model: str) -> Any:
+    """Deterministic re-chunking of a recorded response: one delta chunk, then the finish."""
+    full = response_object(payload, call_id, model)
+    msg = full["choices"][0]["message"]
+    delta = AttrDict(role=msg["role"], content=msg.get("content"))
+    if msg.get("tool_calls"):
+        delta["tool_calls"] = [
+            AttrDict(index=i, id=tc["id"], type="function", function=tc["function"])
+            for i, tc in enumerate(msg["tool_calls"])
+        ]
+    base = {"id": full["id"], "object": "chat.completion.chunk", "model": model}
+    yield AttrDict(base, choices=[AttrDict(index=0, delta=delta, finish_reason=None)])
+    yield AttrDict(
+        base, choices=[AttrDict(index=0, delta=AttrDict(),
+                                finish_reason=full["choices"][0]["finish_reason"])],
+        usage=full["usage"],
+    )
+
+
 class _Completions:
     def __init__(self, proxy: OpenAICompatProxy) -> None:
         self._proxy = proxy
 
-    def create(self, **kwargs: Any) -> AttrDict:
-        if kwargs.get("stream"):
-            raise NotImplementedError("streaming responses are not supported yet")
+    def create(self, **kwargs: Any) -> Any:
         p = self._proxy
         request = normalize_request(kwargs, p.provider)
+        streamed = bool(kwargs.get("stream"))
 
         def call() -> dict[str, Any]:
-            return normalize_response(p.client.chat.completions.create(**kwargs))
+            raw = p.client.chat.completions.create(**kwargs)
+            if not streamed:
+                return normalize_response(raw)
+            assembled, info = assemble_stream(raw)
+            return {**normalize_response(assembled), OBS_INFO_KEY: info}
 
         response = p.session.llm(
             request,
@@ -159,6 +220,8 @@ class _Completions:
                 }
             },
         )
+        if streamed:
+            return stream_object(response, p.session.last_llm_call_id, request["model"])
         return response_object(response, p.session.last_llm_call_id, request["model"])
 
 

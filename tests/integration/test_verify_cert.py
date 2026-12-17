@@ -6,12 +6,12 @@ import copy
 from pathlib import Path
 
 import merkletape as mt
-from agents import Knobs, World, make_agent
 from helpers import requires_crypto, rfc_key
 from merkletape.core.canonical import canonicalize, loads
 from merkletape.core.certificate import CertProblem, verify_certificate
 from merkletape.core.hashing import cert_signing_input
 from merkletape.core.store.bundle import open_bundle
+from refund_agents import Knobs, World, make_agent
 
 TASK = {"request": "refund C-1"}
 

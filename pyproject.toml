@@ -32,6 +32,13 @@ dependencies = []
 signing = ["cryptography>=42"]
 # Alias used in docs/architecture.md.
 sign = ["cryptography>=42"]
+# Framework adapters (merkletape.adapters.*). The core never imports these.
+mcp = ["mcp>=1.20"]
+langgraph = ["langgraph>=1.0", "langchain-core>=1.0"]
+openai-agents = ["openai-agents>=0.4"]
+all = ["merkletape[mcp,langgraph,openai-agents,signing]"]
+# Everything `merkletape bench` needs (all three frameworks plus signing for the signed arm).
+bench = ["merkletape[mcp,langgraph,openai-agents,signing]"]
 dev = [
   "pytest>=8",
   "ruff>=0.6",

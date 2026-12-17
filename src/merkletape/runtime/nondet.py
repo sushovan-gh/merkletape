@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import random
+import sys
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -116,13 +117,41 @@ _RANDOM_FUNCS = (
 )
 
 
-class BoundaryGuard:
-    """Detect (lenient) or block (strict) nondeterminism that bypasses mt.* sources."""
+#: Callers from these packages are framework or library internals (request ids, trace ids,
+#: retry jitter, scheduling). Their reads are not attributed to agent code; anything they feed
+#: into recorded payloads still shows up as a hash difference.
+LIBRARY_PREFIXES: tuple[str, ...] = (
+    "agents", "anyio", "asyncio", "concurrent", "email", "http", "httpcore", "httpx",
+    "importlib", "json", "langchain", "langchain_core", "langgraph", "langsmith", "logging",
+    "mcp", "openai", "opentelemetry", "pydantic", "pydantic_core", "random", "sse_starlette",
+    "starlette", "tempfile", "tenacity", "threading", "typing_extensions", "uuid", "uuid_utils",
+    "uvicorn", "websockets",
+)
 
-    def __init__(self, mode: str = "lenient") -> None:
+
+_WRAPPER_MODULES = frozenset({"os", "random", "uuid", "functools", "_collections_abc"})
+
+
+def _is_library(module: str | None, prefixes: Sequence[str]) -> bool:
+    if not module:
+        return False
+    return any(module == p or module.startswith(p + ".") for p in prefixes)
+
+
+class BoundaryGuard:
+    """Detect (lenient) or block (strict) nondeterminism that bypasses mt.* sources.
+
+    Only reads made directly by agent code count: a read whose immediate caller belongs to one
+    of library_prefixes (framework internals) is passed through without a detection.
+    """
+
+    def __init__(
+        self, mode: str = "lenient", *, library_prefixes: Sequence[str] = LIBRARY_PREFIXES
+    ) -> None:
         if mode not in ("lenient", "strict"):
             raise ValueError("BoundaryGuard mode must be 'lenient' or 'strict'")
         self.mode = mode
+        self.library_prefixes = tuple(library_prefixes)
         self.detections: list[GuardDetection] = []
         self._saved: list[tuple[Any, str, Any, bool]] = []
 
@@ -137,7 +166,13 @@ class BoundaryGuard:
 
     def _wrap(self, source: str, original: Callable[..., Any]) -> Callable[..., Any]:
         def patched(*args: Any, **kwargs: Any) -> Any:
-            self._hit(source)
+            frame: Any = sys._getframe(1)
+            # Skip stdlib wrappers (os.getenv -> environ.get) to find the real caller.
+            while frame is not None and frame.f_globals.get("__name__") in _WRAPPER_MODULES:
+                frame = frame.f_back
+            caller = frame.f_globals.get("__name__") if frame is not None else None
+            if not _is_library(caller, self.library_prefixes):
+                self._hit(source)
             return original(*args, **kwargs)
 
         return patched

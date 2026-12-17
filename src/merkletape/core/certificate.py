@@ -188,6 +188,9 @@ def _is_structural(diffs: Sequence[Mapping[str, Any]]) -> bool:
     )
 
 
+_SCHEMA_SEGMENTS = frozenset({"inputSchema", "outputSchema", "params_json_schema", "args_schema"})
+
+
 def _location_class(e: Mapping[str, Any], a: Mapping[str, Any], diffs: Sequence[Any]) -> str | None:
     if e["event_type"] != a["event_type"]:
         return None
@@ -279,6 +282,16 @@ def classify(
         packages_differ = dict(ctx.recorded_packages) != dict(ctx.replay_packages)
         if schema_diff or (packages_differ and _is_structural(diffs)):
             return result(DivergenceReason.SDK_DRIFT, diffs)
+
+    # SDK_DRIFT: a tool catalog result (for example MCP tools/list) whose schemas changed.
+    if (
+        same_type
+        and a["event_type"] == EventType.TOOL_RESULT.value
+        and a["actor"].get("name") == e["actor"].get("name")
+        and diffs
+        and all(_SCHEMA_SEGMENTS & set(d["pointer"].split("/")) for d in diffs)
+    ):
+        return result(DivergenceReason.SDK_DRIFT, diffs)
 
     if guard_hit or (a["event_type"] in NONDET_EVENT_TYPES and not same_type):
         return result(

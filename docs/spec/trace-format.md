@@ -113,3 +113,27 @@ replay reproduces it unchanged so that replay hashes can match.
 - `experiments/<exp_id>/plan.json` holds the plan (version `merkletape-plan/0.1`) and
   `results.json` the per-trial outcomes and per-cell summaries; `exp_id` is `e_` plus 16 hex digits of
   a digest over the plan digest and the source root hash.
+
+## Framework adapters (M5)
+
+- `obs.info` (optional object) carries informational observation data that is covered by the
+  observation chain (`obs_hash`) but not by `event_hash`, so it is tamper-evident without
+  affecting replay matching. Streamed model responses store
+  `obs.info.stream = {chunks, chunk_digest}` (SHA-256 over the canonical chunk list); the hashed
+  `LLM_RESPONSE` payload is the assembled response.
+- Values handed back to agent code in RECORD (model responses, tool results) are the canonical
+  round trip of the recorded payload (keys sorted), exactly what OFFLINE_REPLAY serves, so
+  dict iteration order cannot differ between the two.
+- Async tools: concurrent calls emit `TOOL_CALL` in start order and `TOOL_RESULT` in completion
+  order. On replay each awaiting call yields until its recorded result is next, which re-imposes
+  the recorded completion order. `replay(..., reimpose_order=False)` serves results by call id in
+  live order instead; the first out-of-order result is then reported as ORDERING_DIVERGENCE.
+- Adapter normalizers recorded in the manifest: `mcp.jsonrpc` v1 (JSON-RPC `id`, result
+  `_meta` and `resultType` stripped), `langchain.chat` v1 and `openai_agents.model` v1 (requests
+  as provider-neutral messages, tools and settings; deterministic tool-call ids
+  `call_<call_id>_<i>` on replay).
+- MCP: `tools/list` is the READ_ONLY tool `mcp:tools/list`; other JSON-RPC requests made through
+  the raw proxy are recorded as `mcp:<method>`. Effect classes: `readOnlyHint` -> READ_ONLY,
+  `idempotentHint` with `destructiveHint: false` -> IDEMPOTENT, otherwise IRREVERSIBLE.
+- Divergence classification: a same-type `TOOL_RESULT` whose differences all lie under a schema
+  key (`inputSchema`, `outputSchema`, `params_json_schema`, `args_schema`) is SDK_DRIFT.

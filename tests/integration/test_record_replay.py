@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 import merkletape as mt
-from agents import Knobs, World, make_agent
 from helpers import requires_crypto, rfc_key
 from merkletape.core.canonical import canonicalize, loads
 from merkletape.core.certificate import DivergenceReason, verify_certificate
@@ -17,6 +16,7 @@ from merkletape.core.events import REDACTED
 from merkletape.core.store.bundle import open_bundle, pack
 from merkletape.core.verify import Verdict, verify_run
 from merkletape.runtime.session import NotReplayableError
+from refund_agents import Knobs, World, make_agent
 
 TASK = {"request": "Please refund customer C-1."}
 

@@ -8,12 +8,12 @@ from typing import Any
 import pytest
 
 import merkletape as mt
-from agents import World, make_agent
 from helpers import edit_event, edit_manifest, requires_crypto, rfc_key
 from merkletape import Intervention
 from merkletape.core.manifest import sign_manifest
 from merkletape.core.store.bundle import DirBundle, open_bundle
 from merkletape.core.verify import InvalidReason, lineage_events, verify_run_full
+from refund_agents import World, make_agent
 
 pytestmark = requires_crypto
 

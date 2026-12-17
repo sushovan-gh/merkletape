@@ -27,7 +27,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from typing import Any
 
-from merkletape.core.canonical import canonicalize, encode_int
+from merkletape.core.canonical import canonicalize, encode_int, normalized
 from merkletape.core.certificate import ReplayMode
 from merkletape.core.events import (
     COMPENSATION_SUFFIX,
@@ -40,6 +40,7 @@ from merkletape.core.hashing import intervention_digest, payload_digest
 from merkletape.core.store.bundle import DirBundle
 from merkletape.core.store.writer import RunWriter
 from merkletape.runtime.guard import (
+    LIVE_ACTIONS,
     Action,
     CompensatorFn,
     Decision,
@@ -428,6 +429,7 @@ class GuardedSession(Replayer):
         side_effect_class: str | None = None,
         causal_refs: tuple[str, ...] = (),
         duration_ns: int = 0,
+        obs_info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         if event_type == EventType.LLM_REQUEST.value:
             self._last_request = payload
@@ -442,10 +444,53 @@ class GuardedSession(Replayer):
             self.writer = RunWriter(self.bundle, self.child_run_id)
         env = self.writer.append(
             event_type, payload, actor, side_effect_class=side_effect_class,
-            causal_refs=causal_refs, duration_ns=duration_ns,
+            causal_refs=causal_refs, duration_ns=duration_ns, info=obs_info,
         )
         self._advance(env)
         return env
+
+    live_capable = True
+
+    def _turn_ready(
+        self, event_type: str, name: str, call_id: str | None, args: Any
+    ) -> bool:
+        if self.phase != "prefix":
+            return True  # live continuation: completion order is the new trajectory
+        return super()._turn_ready(event_type, name, call_id, args)
+
+    def _executes_llm(self) -> bool:
+        if self.phase == "prefix":
+            if self._in_prefix():
+                return False
+            assert self.fork_at is not None
+            if self.intervention.kind != "identity":
+                return False
+            rec = self.recorded[self.fork_at]
+            if self.llm_policy == "recorded_then_live" and (
+                rec["event_type"] == EventType.LLM_RESPONSE.value
+            ):
+                return False
+            return self.llm_policy != "mock"
+        if self._served_llm is not None:
+            return False
+        return self.llm_policy != "mock"
+
+    def _executes_tool(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> bool:
+        if self.phase == "prefix":
+            return False
+        pending = self._pending
+        if pending is None:
+            return False
+        if self._fault_budget[tool_key(spec, arguments)] > 0 and pending.match is not None:
+            return False
+        return pending.decision.action in LIVE_ACTIONS
+
+    def _hold_tool_context(self) -> Any:
+        held, self._pending = self._pending, None
+        return held
+
+    def _resume_tool_context(self, ctx: Any) -> None:
+        self._pending = ctx
 
     def _clock_adjust(self, value_ns: int) -> int:
         return value_ns + self._offset_ns if self.phase == "live" else value_ns
@@ -465,8 +510,7 @@ class GuardedSession(Replayer):
             response = dict(self.mock_llm(self._last_request or {}, self.live_random))
         else:
             response = dict(call())
-        canonicalize(response)
-        return response
+        return dict(normalized(response))
 
     def _llm_response(self, call: LLMCall) -> Any:
         if self.phase == "prefix":
@@ -589,8 +633,7 @@ class GuardedSession(Replayer):
             except Exception as exc:
                 payload = {"status": "error", "error": error_info(exc)}
             payload["guard"] = {"action": Action.SIMULATED.value}
-            canonicalize(payload)
-            return payload, None
+            return normalized(payload), None
         if decision.action is Action.BLOCKED:
             self.stats.violations += 1
             message = (
@@ -625,7 +668,7 @@ class GuardedSession(Replayer):
                 payload["state_after"] = spec.state_probe(arguments).to_payload(spec.probe_name)
         if decision.action is not Action.LIVE:
             payload["guard"] = {"action": decision.action.value}
-        canonicalize(payload)
+        payload = normalized(payload)
         if decision.action is Action.LIVE_COMPENSATED and raised is None:
             assert pending.compensator is not None
             call_hash = self.child_events[-1]["event_hash"]

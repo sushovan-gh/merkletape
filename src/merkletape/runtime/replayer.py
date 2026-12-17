@@ -24,6 +24,7 @@ from merkletape.core.certificate import (
     pre_replay_divergence,
 )
 from merkletape.core.events import EventType, is_redacted, is_system_event, make_event
+from merkletape.core.hashing import payload_digest
 from merkletape.core.manifest import environment_fingerprint
 from merkletape.core.signing import SigningKey
 from merkletape.core.store.bundle import BundleError, DirBundle, open_bundle
@@ -47,6 +48,9 @@ from merkletape.runtime.session import (
 KNOWN_NORMALIZERS: dict[str, frozenset[str]] = {
     "core.llm": frozenset({"1"}),
     "openai.chat": frozenset({"1"}),
+    "mcp.jsonrpc": frozenset({"1"}),
+    "langchain.chat": frozenset({"1"}),
+    "openai_agents.model": frozenset({"1"}),
 }
 
 _UNSET: Any = object()
@@ -56,6 +60,7 @@ class Replayer(Session):
     """Trace server: compares every emitted event with the recording and serves recorded values."""
 
     mode = ReplayMode.OFFLINE_REPLAY.value
+    live_capable = False
 
     def __init__(self, recorded: Sequence[Mapping[str, Any]]) -> None:
         if not recorded:
@@ -113,6 +118,7 @@ class Replayer(Session):
         side_effect_class: str | None = None,
         causal_refs: tuple[str, ...] = (),
         duration_ns: int = 0,
+        obs_info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         if self.diverged:
             raise ReplayStop()
@@ -137,6 +143,41 @@ class Replayer(Session):
         if expected is None or expected["event_hash"] != env["event_hash"]:
             raise self._stop()
         return env
+
+    def _executes_tool(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> bool:
+        return False
+
+    def _executes_llm(self) -> bool:
+        return False
+
+    @staticmethod
+    def _is_turn_of(
+        env: Mapping[str, Any], event_type: str, name: str, call_id: str | None, args: Any
+    ) -> bool:
+        if env["event_type"] != event_type or env["actor"].get("name") != name:
+            return False
+        if call_id is not None:
+            return bool(env["actor"].get("call_id") == call_id)
+        payload = env["payload"]
+        if not isinstance(payload, Mapping):
+            return False
+        try:
+            return payload_digest(payload.get("args")) == payload_digest(args)
+        except (TypeError, ValueError):
+            return False
+
+    def _turn_ready(
+        self, event_type: str, name: str, call_id: str | None, args: Any
+    ) -> bool:
+        """A concurrent tool event waits while the recording has another event next and this
+        one later; with reimpose_order off, events are compared in live completion order."""
+        if not self.reimpose_order or self.diverged:
+            return True
+        exp = self._expected()
+        if exp is None or self._is_turn_of(exp, event_type, name, call_id, args):
+            return True
+        later = self.recorded[len(self.actual) + 1:]
+        return not any(self._is_turn_of(e, event_type, name, call_id, args) for e in later)
 
     def _served(self, event_type: str) -> Mapping[str, Any]:
         exp = self._expected()
@@ -167,6 +208,19 @@ class Replayer(Session):
         kwargs: dict[str, Any], arguments: dict[str, Any],
     ) -> tuple[dict[str, Any], BaseException | None]:
         # The real executor (fn) is deliberately unreachable here.
+        if not self.reimpose_order:
+            # Results stay virtualized per call; only their recorded order is not re-imposed.
+            exp = self._expected()
+            pos = len(self.actual)
+            for env in [*self.recorded[pos:], *self.recorded[:pos]]:
+                if (
+                    env["event_type"] == EventType.TOOL_RESULT.value
+                    and env["actor"].get("call_id") == self._current_call_id
+                    and env["actor"].get("name") == spec.name
+                ):
+                    return dict(env["payload"]), None
+            if exp is None:
+                raise self._stop()
         return dict(self._served(EventType.TOOL_RESULT.value)["payload"]), None
 
 
@@ -206,10 +260,13 @@ def replay(
     cert_path: str | Path | None = None,
     packages: Mapping[str, str] | None = None,
     task_input: Any = _UNSET,
+    reimpose_order: bool = True,
 ) -> ReplayResult:
     """Replay agent(session, task_input) offline against a recorded run and issue a certificate.
 
     guard: "off", "lenient" (record direct time/RNG/env reads) or "strict" (reject them).
+    reimpose_order: serve concurrent tool calls in their recorded order (default). False
+    compares them in live completion order, which exposes ORDERING_DIVERGENCE (B2/B3).
     """
     bundle = open_bundle(path)
     if run_id is None:
@@ -257,6 +314,7 @@ def replay(
     output: Any = None
     if pre is None:
         rp = Replayer(recorded)
+        rp.reimpose_order = reimpose_order
         if task_input is _UNSET:
             start_payload = recorded[0]["payload"]
             if isinstance(start_payload, dict):

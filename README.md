@@ -10,15 +10,15 @@ names the first divergent event and a typed reason.
 
 > Status: pre-alpha (`0.1.0.dev0`). Implemented: trace core, signing, verification, recording,
 > offline replay with certificates, forking, trajectory diff, the side-effect guard,
-> LIVE_SHADOW and paired fault-injection experiments (milestones M0-M4 of
-> [docs/architecture.md](docs/architecture.md)). Framework adapters and the cross-framework
-> benchmark are not implemented yet.
+> LIVE_SHADOW, paired fault-injection experiments and adapters for raw MCP, LangGraph and the
+> OpenAI Agents SDK (milestones M0-M5 of [docs/architecture.md](docs/architecture.md)).
 
 ## Install
 
 ```bash
 pip install -e ".[signing]"      # Ed25519 signing via the optional cryptography extra
 pip install -e ".[signing,dev]"  # plus test and lint tooling
+pip install -e ".[mcp]"          # or [langgraph], [openai-agents], [all]
 ```
 
 The core depends only on the Python standard library. Without the `signing` extra, runs are
@@ -136,6 +136,40 @@ Raw trial outcomes, the plan and the summary are written to `experiments/<id>/`.
 `examples/chaos_demo.py` runs the whole workflow offline: record, replay, a what-if fork that the
 guard stops, a diff, a stale shadow run and a seven-fault sweep.
 
+## Framework adapters
+
+Each adapter is optional and imported only on use; importing one without its extra raises an
+`ImportError` that names the `pip install 'merkletape[...]'` command. Tested with mcp 2.3.0,
+langgraph 1.3.4 / langchain-core 1.9.5 and openai-agents 0.27.0 (openai 3.72.0) on Python 3.13.
+
+| adapter | entry points | what is recorded |
+|---|---|---|
+| `merkletape.adapters.mcp` | `MCPClientProxy.open(rt, connect)` around `mcp.Client` / `ClientSession` (in-process, stdio, Streamable HTTP); `MCPJsonRpcProxy(rt, send)` for raw JSON-RPC | `tools/list` (schemas and annotations, as a READ_ONLY call) and every `tools/call`; JSON-RPC ids, `_meta` and `resultType` are excluded from hashes |
+| `merkletape.adapters.langgraph` | `wrap_model(rt, chat_model)`, `wrap_tool(rt, tool, effect=...)` | chat-model requests/responses (including streamed ones) and tool calls inside any `StateGraph` / `ToolNode` |
+| `merkletape.adapters.openai_agents` | `RecordingModelProvider(rt, provider)` in `RunConfig`, `wrap_function_tool(rt, tool, effect=...)` | `Model.get_response` requests/responses and `FunctionTool` invocations |
+
+MCP effect classes come from tool annotations, treated as untrusted hints: `readOnlyHint` gives
+READ_ONLY, `idempotentHint` with `destructiveHint: false` gives IDEMPOTENT and anything else
+is IRREVERSIBLE; a local `effects=` mapping overrides them. In offline replay the MCP proxy never
+connects to the server. Concurrent tool calls (`asyncio.gather`, parallel tool calls) complete
+in the recorded order on replay. Streamed responses are assembled before hashing; the chunk
+count and chunk digest are kept as unhashed observation data.
+
+```python
+import asyncio, mcp, merkletape as mt
+from merkletape.adapters.mcp import MCPClientProxy
+
+def agent(rt, task):
+    async def main():
+        async with MCPClientProxy.open(rt, lambda: mcp.Client(server)) as client:
+            await client.list_tools()
+            return (await client.call_tool("search", {"q": task})).structured_content
+    return asyncio.run(main())
+
+mt.run("runs/mcp.mtape", agent, "river", adapter="mcp")
+mt.replay("runs/mcp.mtape", agent)        # no connection to the server
+```
+
 ## Development
 
 ```bash
@@ -143,6 +177,9 @@ pytest -v
 ruff check src tests examples
 mypy src
 ```
+
+Adapter tests run against the real SDKs when the extras are installed (`pip install -e
+".[all,dev]"`) and skip otherwise.
 
 ## License
 

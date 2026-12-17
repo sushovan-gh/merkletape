@@ -62,6 +62,7 @@ class RunWriter:
         side_effect_class: str | None = None,
         causal_refs: Iterable[str] = (),
         duration_ns: int = 0,
+        info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         env = make_event(
             run_id=self.run_id,
@@ -81,6 +82,7 @@ class RunWriter:
             wall_clock_ns=_clock.wall_ns(),
             monotonic_ns=_clock.monotonic_ns(),
             duration_ns=duration_ns,
+            info=info,
         )
         self._prev_obs = env["obs"]["obs_hash"]
         self._appender.append(env)

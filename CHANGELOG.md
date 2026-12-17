@@ -21,3 +21,13 @@
   digests and sweeps, the paired fault/control runner (recovery rate, success delta, retry
   amplification, unsafe-attempt rate, steps to recovery), Wilson / Newcombe / seeded bootstrap
   intervals and Holm correction, the `chaos` command and an offline end-to-end example.
+- M5: optional framework adapters with `mcp`, `langgraph`, `openai-agents`, `all` and `bench`
+  extras (the core stays dependency-free): raw MCP client and JSON-RPC proxies (tools/list and
+  tools/call, schema digests, annotation-derived effect classes, state probes, offline replay
+  without connecting), LangGraph chat-model and tool wrappers, and an OpenAI Agents SDK model
+  provider and FunctionTool wrapper. Core additions: async model and tool calls with recorded
+  completion order re-imposed on replay, streamed responses (assembled, with an unhashed chunk
+  digest in `obs.info`), canonical values returned in RECORD, framework-internal reads ignored
+  by `BoundaryGuard`, and SDK_DRIFT for changed tool schemas. Real-SDK integration tests
+  (in-process and stdio MCP servers, LangGraph `StateGraph` + `ToolNode`, Agents `Runner`) and
+  the three canonical benchmark workloads under each framework.

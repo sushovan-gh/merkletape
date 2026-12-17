@@ -18,6 +18,7 @@ from merkletape.core.events import (
     ENVELOPE_FIELDS,
     FORK_ORIGIN_FIELDS,
     OBS_FIELDS,
+    OBS_OPTIONAL_FIELDS,
     SUPPORTED_SCHEMA_VERSIONS,
     TOOL_EVENT_TYPES,
     EventType,
@@ -164,7 +165,8 @@ def _check_shape(env: Any, seq: int) -> None:
     obs = env["obs"]
     if (
         not isinstance(obs, dict)
-        or set(obs) != OBS_FIELDS
+        or set(obs) - OBS_OPTIONAL_FIELDS != OBS_FIELDS
+        or not isinstance(obs.get("info", {}), dict)
         or not all(is_int_value(obs[k]) for k in OBS_FIELDS - {"obs_hash"})
         or not is_digest(obs["obs_hash"])
     ):

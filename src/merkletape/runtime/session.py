@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import functools
 import inspect
 import random
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextvars import Token
 from dataclasses import dataclass
 from typing import Any, TypeVar, overload
@@ -22,6 +23,13 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 StateProbe = Callable[[Mapping[str, Any]], StateObservation]
 LLMCall = Callable[[], Mapping[str, Any]]
+AsyncLLMCall = Callable[[], Awaitable[Mapping[str, Any]]]
+#: A normalized model response may carry informational observation data under this key (for
+#: example the chunking of a streamed response). It is moved into the event's obs.info and is
+#: never part of the hashed payload.
+OBS_INFO_KEY = "_merkletape_obs"
+#: How many scheduler turns a concurrent tool call waits for its recorded position on replay.
+_MAX_TURN_SPINS = 10_000
 IdempotencyKey = Callable[[Mapping[str, Any]], str]
 Compensator = Callable[[Mapping[str, Any], Any], Any]
 
@@ -149,6 +157,9 @@ class Session:
     """Common boundary logic. Subclasses decide how events are committed and values obtained."""
 
     mode = "RECORD"
+    #: False when this mode never contacts live executors (OFFLINE_REPLAY), so adapters can
+    #: skip opening connections to tool servers altogether.
+    live_capable = True
 
     def __init__(self, run_id: str) -> None:
         self.run_id = run_id
@@ -161,6 +172,9 @@ class Session:
         self._session_token: Token[Session | None] | None = None
         #: Source of fresh random values when nothing is served from a trace.
         self.live_random: random.Random = nondet._real_random
+        #: Replay re-imposes the recorded order of concurrent tool calls (section 8, item 1).
+        self.reimpose_order = True
+        self._current_call_id: str | None = None
 
     # -- hooks implemented by Recorder / Replayer -------------------------------------------
 
@@ -181,8 +195,39 @@ class Session:
         side_effect_class: str | None = None,
         causal_refs: tuple[str, ...] = (),
         duration_ns: int = 0,
+        obs_info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         raise NotImplementedError
+
+    def _executes_tool(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> bool:
+        """Whether the real executor runs for the tool call just emitted (async tools await it
+        before the outcome is decided)."""
+        raise NotImplementedError
+
+    def _executes_llm(self) -> bool:
+        """Whether the real model client runs for the request just emitted."""
+        raise NotImplementedError
+
+    def _hold_tool_context(self) -> Any:
+        """Detach per-call state while an async tool awaits (other tasks may interleave)."""
+        return None
+
+    def _resume_tool_context(self, ctx: Any) -> None:
+        return None
+
+    def _turn_ready(
+        self, event_type: str, name: str, call_id: str | None, args: Any
+    ) -> bool:
+        """Replay of concurrent tool calls: True when this event may be emitted now."""
+        return True
+
+    async def _await_turn(
+        self, event_type: str, name: str, call_id: str | None, args: Any
+    ) -> None:
+        for _ in range(_MAX_TURN_SPINS):
+            if self._turn_ready(event_type, name, call_id, args):
+                return
+            await asyncio.sleep(0)
 
     def _expected(self) -> Mapping[str, Any] | None:
         """The next recorded event (replay), or None (record)."""
@@ -340,6 +385,36 @@ class Session:
         self._call_counter += 1
         return f"c_{self._call_counter:04d}"
 
+    def _llm_request_event(
+        self,
+        request: Mapping[str, Any],
+        name: str | None,
+        normalizer: Mapping[str, Any] | None,
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        if normalizer is None:
+            normalizer = {"core.llm": {"version": "1", "stripped_fields": []}}
+        self.normalizers.update(normalizer)
+        actor_name = name or f"{request.get('provider', 'llm')}:{request.get('model', '')}"
+        self.last_llm_call_id = call_id = self.next_call_id()
+        actor = make_actor("llm", actor_name, call_id)
+        req = self._emit(EventType.LLM_REQUEST.value, dict(request), actor)
+        return actor, req
+
+    def _llm_response_event(
+        self, actor: Mapping[str, Any], req: Mapping[str, Any], call: LLMCall, t0: int
+    ) -> dict[str, Any]:
+        response = self._llm_response(call)
+        info: Mapping[str, Any] | None = None
+        if isinstance(response, Mapping) and OBS_INFO_KEY in response:
+            response = dict(response)
+            info = response.pop(OBS_INFO_KEY)
+        self._emit(
+            EventType.LLM_RESPONSE.value, response, actor,
+            causal_refs=(req["event_hash"],), duration_ns=_clock.perf_ns() - t0, obs_info=info,
+        )
+        self.llm_calls += 1
+        return dict(response)
+
     def llm(
         self,
         request: Mapping[str, Any],
@@ -349,21 +424,28 @@ class Session:
         normalizer: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Record (or serve) one model call. request/response are normalized, provider-neutral."""
-        if normalizer is None:
-            normalizer = {"core.llm": {"version": "1", "stripped_fields": []}}
-        self.normalizers.update(normalizer)
-        actor_name = name or f"{request.get('provider', 'llm')}:{request.get('model', '')}"
-        self.last_llm_call_id = call_id = self.next_call_id()
-        actor = make_actor("llm", actor_name, call_id)
-        req = self._emit(EventType.LLM_REQUEST.value, dict(request), actor)
+        actor, req = self._llm_request_event(request, name, normalizer)
+        return self._llm_response_event(actor, req, call, _clock.perf_ns())
+
+    async def allm(
+        self,
+        request: Mapping[str, Any],
+        acall: AsyncLLMCall,
+        *,
+        name: str | None = None,
+        normalizer: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Async llm(): the model client is awaited only when this mode really calls it."""
+        actor, req = self._llm_request_event(request, name, normalizer)
         t0 = _clock.perf_ns()
-        response = self._llm_response(call)
-        self._emit(
-            EventType.LLM_RESPONSE.value, response, actor,
-            causal_refs=(req["event_hash"],), duration_ns=_clock.perf_ns() - t0,
-        )
-        self.llm_calls += 1
-        return dict(response)
+        call: LLMCall = _not_executed
+        if self._executes_llm():
+            response = await acall()
+
+            def call() -> Mapping[str, Any]:
+                return response
+
+        return self._llm_response_event(actor, req, call, t0)
 
     def wrap_llm(self, client: Any, *, provider: str = "openai-compatible") -> Any:
         """Proxy an OpenAI-compatible client (client.chat.completions.create)."""
@@ -372,6 +454,34 @@ class Session:
         return OpenAICompatProxy(self, client, provider=provider)
 
     # -- tools ----------------------------------------------------------------------------------
+
+    def register_tool(
+        self,
+        name: str,
+        *,
+        effect: Effect | str = DEFAULT_EFFECT,
+        schema: Any = None,
+        state_probe: StateProbe | None = None,
+        idempotency_key: IdempotencyKey | None = None,
+        compensator: Compensator | None = None,
+        signature: inspect.Signature | None = None,
+    ) -> ToolSpec:
+        """Declare a tool that is not a Python function of the agent (an MCP tool, a framework
+        tool object). schema is what tool_schema_digest is computed over."""
+        spec = ToolSpec(
+            name=name,
+            effect=Effect(effect),
+            schema_digest=payload_digest(schema if schema is not None else {"name": name}),
+            signature=signature or inspect.Signature(),
+            state_probe=state_probe,
+            idempotency_key=idempotency_key,
+            compensator=compensator,
+        )
+        existing = self.tools.get(name)
+        if existing is not None and existing.effect != spec.effect:
+            raise ValueError(f"tool {name!r} registered with conflicting effect classes")
+        self.tools[name] = spec
+        return spec
 
     @overload
     def tool(self, fn: F) -> F: ...
@@ -400,7 +510,8 @@ class Session:
         idempotency_key: IdempotencyKey | None = None,
         compensator: Compensator | None = None,
     ) -> F | Callable[[F], F]:
-        """Wrap a callable as a recorded tool. Undeclared effect classes default to IRREVERSIBLE.
+        """Wrap a callable (sync or async) as a recorded tool. Undeclared effect classes default
+        to IRREVERSIBLE.
 
         idempotency_key(args) is recorded on TOOL_CALL (IDEMPOTENT tools); compensator(args,
         result) undoes a REVERSIBLE call when a fork is allowed to run it live.
@@ -408,19 +519,23 @@ class Session:
 
         def decorate(f: F) -> F:
             tool_name = name or f.__name__
-            spec = ToolSpec(
-                name=tool_name,
-                effect=Effect(effect),
-                schema_digest=payload_digest(tool_schema(f, tool_name, schema)),
-                signature=inspect.signature(f),
+            spec = self.register_tool(
+                tool_name,
+                effect=effect,
+                schema=tool_schema(f, tool_name, schema),
                 state_probe=state_probe,
                 idempotency_key=idempotency_key,
                 compensator=compensator,
+                signature=inspect.signature(f),
             )
-            existing = self.tools.get(tool_name)
-            if existing is not None and existing.effect != spec.effect:
-                raise ValueError(f"tool {tool_name!r} registered with conflicting effect classes")
-            self.tools[tool_name] = spec
+            if inspect.iscoroutinefunction(f):
+
+                @functools.wraps(f)
+                async def awrapper(*args: Any, **kwargs: Any) -> Any:
+                    arguments = self._bind(spec, args, kwargs)
+                    return await self._arun_tool(spec, f, args, kwargs, arguments)
+
+                return awrapper  # type: ignore[return-value]
 
             @functools.wraps(f)
             def wrapper(*args: Any, **kwargs: Any) -> Any:
@@ -430,9 +545,23 @@ class Session:
 
         return decorate(fn) if fn is not None else decorate
 
-    def _call_tool(
-        self, spec: ToolSpec, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
+    def invoke_tool(
+        self, spec: ToolSpec, executor: Callable[..., Any], arguments: Mapping[str, Any]
     ) -> Any:
+        """Call a registered tool whose executor takes the arguments as keywords."""
+        args = dict(arguments)
+        return self._run_tool(spec, executor, (), dict(args), args)
+
+    async def ainvoke_tool(
+        self, spec: ToolSpec, executor: Callable[..., Awaitable[Any]], arguments: Mapping[str, Any]
+    ) -> Any:
+        """Async invoke_tool(); the executor is awaited only when this mode really runs it."""
+        args = dict(arguments)
+        return await self._arun_tool(spec, executor, (), dict(args), args)
+
+    def _bind(
+        self, spec: ToolSpec, args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> dict[str, Any]:
         bound = spec.signature.bind(*args, **kwargs)
         bound.apply_defaults()
         arguments: dict[str, Any] = {}
@@ -440,6 +569,16 @@ class Session:
             if spec.signature.parameters[pname].kind is inspect.Parameter.VAR_POSITIONAL:
                 value = list(value)
             arguments[pname] = value
+        return arguments
+
+    def _call_tool(
+        self, spec: ToolSpec, fn: Callable[..., Any], args: tuple[Any, ...], kwargs: dict[str, Any]
+    ) -> Any:
+        return self._run_tool(spec, fn, args, kwargs, self._bind(spec, args, kwargs))
+
+    def _tool_call_event(
+        self, spec: ToolSpec, arguments: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
         call_id = self.next_call_id()
         actor = make_actor("tool", spec.name, call_id)
         payload: dict[str, Any] = {
@@ -455,7 +594,20 @@ class Session:
         call_env = self._emit(
             EventType.TOOL_CALL.value, payload, actor, side_effect_class=spec.effect.value
         )
-        t0 = _clock.perf_ns()
+        return actor, call_env
+
+    def _tool_result_event(
+        self,
+        spec: ToolSpec,
+        fn: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        arguments: dict[str, Any],
+        actor: Mapping[str, Any],
+        call_env: Mapping[str, Any],
+        t0: int,
+    ) -> Any:
+        self._current_call_id = actor.get("call_id")
         result, exc = self._tool_outcome(spec, fn, args, kwargs, arguments)
         self._emit(
             EventType.TOOL_RESULT.value, result, actor, side_effect_class=spec.effect.value,
@@ -471,6 +623,54 @@ class Session:
             )
         return result.get("result")
 
+    def _run_tool(
+        self,
+        spec: ToolSpec,
+        fn: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        arguments: dict[str, Any],
+    ) -> Any:
+        actor, call_env = self._tool_call_event(spec, arguments)
+        return self._tool_result_event(
+            spec, fn, args, kwargs, arguments, actor, call_env, _clock.perf_ns()
+        )
+
+    async def _arun_tool(
+        self,
+        spec: ToolSpec,
+        fn: Callable[..., Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        arguments: dict[str, Any],
+    ) -> Any:
+        await self._await_turn(EventType.TOOL_CALL.value, spec.name, None, arguments)
+        actor, call_env = self._tool_call_event(spec, arguments)
+        t0 = _clock.perf_ns()
+        runner: Callable[..., Any] = _not_executed
+        if self._executes_tool(spec, arguments):
+            held = self._hold_tool_context()
+            try:
+                value = await fn(*args, **kwargs)
+            except Exception as exc:
+                failure = exc
+
+                def runner(*_a: Any, **_k: Any) -> Any:
+                    raise failure
+            else:
+                def runner(*_a: Any, **_k: Any) -> Any:
+                    return value
+            await self._await_turn(EventType.TOOL_RESULT.value, spec.name, actor["call_id"], None)
+            self._resume_tool_context(held)
+        else:
+            held = self._hold_tool_context()
+            await asyncio.sleep(0)  # the suspension point a real executor would have
+            await self._await_turn(EventType.TOOL_RESULT.value, spec.name, actor["call_id"], None)
+            self._resume_tool_context(held)
+        return self._tool_result_event(
+            spec, runner, args, kwargs, arguments, actor, call_env, t0
+        )
+
     # -- policy digests ---------------------------------------------------------------------------
 
     def effect_policy(self) -> dict[str, str]:
@@ -478,3 +678,7 @@ class Session:
 
     def tool_schemas(self) -> dict[str, str]:
         return {n: s.schema_digest for n, s in sorted(self.tools.items())}
+
+
+def _not_executed(*_args: Any, **_kwargs: Any) -> Any:
+    raise RuntimeError("the real executor is not invoked in this mode")

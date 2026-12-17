@@ -11,7 +11,7 @@ from types import TracebackType
 from typing import Any
 
 from merkletape.core import _clock
-from merkletape.core.canonical import canonicalize
+from merkletape.core.canonical import normalized
 from merkletape.core.certificate import GuardDetection
 from merkletape.core.events import Effect
 from merkletape.core.hashing import payload_digest
@@ -98,16 +98,21 @@ class Recorder(Session):
         side_effect_class: str | None = None,
         causal_refs: tuple[str, ...] = (),
         duration_ns: int = 0,
+        obs_info: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         return self.writer.append(
             event_type, payload, actor, side_effect_class=side_effect_class,
-            causal_refs=causal_refs, duration_ns=duration_ns,
+            causal_refs=causal_refs, duration_ns=duration_ns, info=obs_info,
         )
 
+    def _executes_tool(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> bool:
+        return True
+
+    def _executes_llm(self) -> bool:
+        return True
+
     def _llm_response(self, call: LLMCall) -> Any:
-        response = dict(call())
-        canonicalize(response)
-        return response
+        return normalized(dict(call()))
 
     def _state_before(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> dict[str, Any] | None:
         if spec.state_probe is None or spec.probe_name is None:
@@ -134,8 +139,8 @@ class Recorder(Session):
                     f"CONTRACT_VIOLATION: READ_ONLY tool {spec.name!r} changed state "
                     f"(seq {self.events[-1]['seq']})"
                 )
-        canonicalize(payload)  # fail loudly on non-JSON results
-        return payload, exc
+        # Fails loudly on non-JSON results; the agent gets exactly what a replay would serve.
+        return normalized(payload), exc
 
     # lifecycle --------------------------------------------------------------------------------
 

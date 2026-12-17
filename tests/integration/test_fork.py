@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 import merkletape as mt
-from agents import World, make_agent
 from guard_agents import SWorld, make_schedule_agent
 from helpers import requires_crypto, rfc_key
 from merkletape import ForkError, GuardPolicy, Intervention, StalePolicy
@@ -17,6 +16,7 @@ from merkletape.core.events import EventType
 from merkletape.core.hashing import intervention_digest
 from merkletape.core.store.bundle import open_bundle
 from merkletape.core.verify import lineage_events, load_events
+from refund_agents import World, make_agent
 
 TASK = {"request": "refund C-1"}
 
@@ -111,7 +111,7 @@ def test_fork_errors(tmp_path: Path) -> None:
         mt.fork(path, agent, at=_seq(path, rid, "LLM_REQUEST"), run_id=rid,
                 intervention=Intervention("tool_result", (("/payload/result", 1),)))
     with pytest.raises(ForkError, match="prefix replay diverged"):
-        from agents import Knobs
+        from refund_agents import Knobs
 
         mt.fork(path, make_agent(world, Knobs(shout=True, stop_early=True)),
                 at=_seq(path, rid, "RUN_END"), run_id=rid)

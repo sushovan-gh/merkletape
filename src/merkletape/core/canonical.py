@@ -156,6 +156,12 @@ def _reject_constant(name: str) -> Any:
     raise CanonicalizationError(f"{name} is not a valid JSON number")
 
 
+def normalized(value: Any) -> Any:
+    """The value exactly as a replay would serve it (canonical round trip: sorted keys, plain
+    JSON types). Recording hands this to the agent so both modes see identical objects."""
+    return loads(canonicalize(value))
+
+
 def loads(data: str | bytes) -> Any:
     """Strict JSON parse: rejects duplicate keys, NaN/Infinity and invalid UTF-8."""
     if isinstance(data, bytes):

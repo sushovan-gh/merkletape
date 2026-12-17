@@ -37,6 +37,9 @@ FORK_ORIGIN_FIELDS = frozenset(
     {"source_run_id", "source_event_hash", "source_seq", "intervention_digest"}
 )
 OBS_FIELDS = frozenset({"wall_clock_ns", "monotonic_ns", "duration_ns", "obs_hash"})
+#: Optional observation fields: "info" holds informational, non-replayed host data such as the
+#: chunking of a streamed model response (section 5.3, B1).
+OBS_OPTIONAL_FIELDS = frozenset({"info"})
 
 
 class EventType(StrEnum):
@@ -134,6 +137,7 @@ def attach_obs(
     wall_clock_ns: int,
     monotonic_ns: int,
     duration_ns: int = 0,
+    info: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Attach observational metadata and its chained obs_hash (not part of event_hash).
 
@@ -144,6 +148,8 @@ def attach_obs(
         "monotonic_ns": encode_int(monotonic_ns),
         "duration_ns": encode_int(duration_ns),
     }
+    if info:
+        obs["info"] = dict(info)
     obs["obs_hash"] = obs_hash(envelope["event_hash"], obs, prev_obs_hash)
     envelope["obs"] = obs
     return envelope

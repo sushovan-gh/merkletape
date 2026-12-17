@@ -6,11 +6,11 @@ import json
 from pathlib import Path
 
 import merkletape as mt
-from agents import World, make_agent
 from merkletape import Intervention
 from merkletape.core.store.bundle import open_bundle
 from merkletape.core.verify import lineage_events
 from merkletape.runtime.diff import value_diffs
+from refund_agents import World, make_agent
 
 TASK = {"request": "refund C-1"}
 
