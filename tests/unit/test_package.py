@@ -6,7 +6,7 @@ from merkletape.cli import main
 
 
 def test_version() -> None:
-    assert merkletape.__version__ == "0.1.0.dev0"
+    assert merkletape.__version__ == "0.1.0"
 
 
 def test_cli_help_exits_zero() -> None:
@@ -20,4 +20,4 @@ def test_module_entry_point_version() -> None:
         text=True,
         check=True,
     )
-    assert "merkletape 0.1.0.dev0" in out.stdout
+    assert "merkletape 0.1.0" in out.stdout

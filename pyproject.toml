@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "merkletape"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Verifiable deterministic replay, forking and fault injection for tool-using LLM agents"
 readme = "README.md"
 license = "MIT"
@@ -52,6 +52,7 @@ merkletape = "merkletape.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/sushovan-gh/merkletape"
+Repository = "https://github.com/sushovan-gh/merkletape"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/merkletape"]

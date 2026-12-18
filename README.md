@@ -8,7 +8,7 @@ hash chain. A recorded run can be verified, replayed offline without touching an
 or tool, and checked with a signed Replay Certificate that either proves an exact match or
 names the first divergent event and a typed reason.
 
-> Status: pre-alpha (`0.1.0.dev0`). Implemented: trace core, signing, verification, recording,
+> Status: pre-alpha (`0.1.0`). Implemented: trace core, signing, verification, recording,
 > offline replay with certificates, forking, trajectory diff, the side-effect guard,
 > LIVE_SHADOW, paired fault-injection experiments and adapters for raw MCP, LangGraph and the
 > OpenAI Agents SDK, and the `merkletape bench` benchmark (milestones M0-M6 of
