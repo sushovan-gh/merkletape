@@ -5,6 +5,7 @@ title: "Merkletape: Verifiable Deterministic Replay, Side-Effect-Safe Forking, a
 authors:
   - family-names: "Mandal"
     given-names: "Sushovan"
+    orcid: "https://orcid.org/0009-0007-6603-7833"
 repository-code: "https://github.com/sushovan-gh/merkletape"
 url: "https://github.com/sushovan-gh/merkletape"
 license: MIT
