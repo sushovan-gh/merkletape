@@ -228,3 +228,16 @@ Adapter tests run against the real SDKs when the extras are installed (`pip inst
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Citation
+
+If you use this repository in your work, please cite:
+
+```bibtex
+@misc{mandal2026merkletape,
+  author       = {Sushovan Mandal},
+  title        = {Merkletape: Verifiable Deterministic Replay, Side-Effect-Safe Forking, and Controlled Fault Injection for Tool-Using Agents},
+  year         = {2026},
+  howpublished = {\url{https://github.com/sushovan-gh/merkletape}}
+}
+```
