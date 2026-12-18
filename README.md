@@ -1,5 +1,7 @@
 # Merkletape
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25366163.svg)](https://doi.org/10.5281/zenodo.25366163)
+
 Verifiable deterministic replay, forking and fault injection for tool-using LLM agents.
 
 Merkletape records the non-deterministic boundary of an agent run (model calls, tool calls,
@@ -238,6 +240,7 @@ If you use this repository in your work, please cite:
   author       = {Sushovan Mandal},
   title        = {Merkletape: Verifiable Deterministic Replay, Side-Effect-Safe Forking, and Controlled Fault Injection for Tool-Using Agents},
   year         = {2026},
-  howpublished = {\url{https://github.com/sushovan-gh/merkletape}}
+  howpublished = {\url{https://github.com/sushovan-gh/merkletape}},
+  doi          = {10.5281/zenodo.25366163}
 }
 ```

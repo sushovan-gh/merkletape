@@ -10,4 +10,5 @@ url: "https://github.com/sushovan-gh/merkletape"
 license: MIT
 version: "0.1.0"
 date-released: "2026-12-17"
+doi: 10.5281/zenodo.25366163
 abstract: "Deterministic replay, side-effect-safe counterfactual forking, and paired statistical fault injection for tool-using LLM agents."
